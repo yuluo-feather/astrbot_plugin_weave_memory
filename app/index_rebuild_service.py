@@ -101,8 +101,8 @@ class IndexRebuildService:
                 lambda: self._vector.mark_healthy(at=self._clock.now()),
             )
             return rebuilt
-        except Exception:
-            logger.exception("vector index rebuild failed")
+        except Exception as exc:
+            logger.debug("vector index rebuild failed: %s", type(exc).__name__)
             await self._coordinator.run_serialized(
                 lambda: self._vector.mark_failed(at=self._clock.now()),
             )

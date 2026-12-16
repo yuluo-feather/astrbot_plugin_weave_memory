@@ -43,7 +43,13 @@ class ProviderPolicy:
 
     @property
     def available(self) -> bool:
-        return self._provider is not None
+        provider = self._provider
+        if provider is None:
+            return False
+        ready = getattr(provider, "ready", None)
+        if isinstance(ready, bool):
+            return ready
+        return True
 
     @property
     def provider_id(self) -> str:
@@ -66,7 +72,7 @@ class ProviderPolicy:
     def status(self) -> dict[str, object]:
         provider = self._provider
         return {
-            "available": provider is not None,
+            "available": self.available,
             "provider_id": provider.provider_id if provider else None,
             "model": provider.model if provider else None,
             "dim": provider.dimension if provider else None,
@@ -75,7 +81,7 @@ class ProviderPolicy:
         }
 
     def _check_gates(self) -> None:
-        if self._provider is None:
+        if not self.available:
             raise IndexNotConfigured("embedding provider is not configured")
         if self.degraded:
             raise IndexNotConfigured("embedding provider is cooling down")
