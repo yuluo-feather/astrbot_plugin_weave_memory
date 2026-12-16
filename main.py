@@ -147,6 +147,8 @@ class WeaveMemoryPlugin(Star):
         self._retention: RetentionService | None = None
         self._scheduled_backup_task: asyncio.Task[None] | None = None
         self._embedding_attach_task: asyncio.Task[None] | None = None
+        self._vector_rebuild_task: asyncio.Task[None] | None = None
+        self._vector_index: Any = None
         self._store: Any = None
         self._clock: Any = None
         self._index: Any = None
@@ -285,7 +287,7 @@ class WeaveMemoryPlugin(Star):
             self._provider_policy = provider_policy
             scopes = PersonalScopeService(store, coordinator, clock)
             consent = ConsentService(consent_repository, coordinator, clock, ids)
-            archive_retention_days = self._config_int("archive_retention_days", 30)
+            archive_retention_days = self._config_positive_int("archive_retention_days", 30)
             lifecycle = LifecycleService(
                 coordinator, store, consent,
                 archive_retention_days=archive_retention_days,
@@ -306,13 +308,13 @@ class WeaveMemoryPlugin(Star):
                 ledger=ledger, clock=clock, ids=ids, data_dir=data_dir,
                 config=self._config if hasattr(self._config, "items") else {},
                 enabled=ledger_enabled,
-                keep_last=self._config_int("backup_keep_last", 5),
-                retention_days=self._config_int("backup_retention_days", 30),
+                keep_last=self._config_positive_int("backup_keep_last", 5),
+                retention_days=self._config_positive_int("backup_retention_days", 30),
                 vector=vector_index,
             )
             # Restore journal must be resolved before any read or write is served.
             backup.recover_if_needed()
-            backup_interval_hours = self._config_int("backup_interval_hours", 0)
+            backup_interval_hours = self._config_positive_int("backup_interval_hours", 0)
             if backup_interval_hours > 0 and backup.enabled:
                 try:
                     self._scheduled_backup_task = (
@@ -341,8 +343,8 @@ class WeaveMemoryPlugin(Star):
                 logger.warning(f"织忆启动时的物理擦除未完成：{type(exc).__name__}")
             retention = RetentionService(
                 store, lifecycle, clock, ids,
-                batch_size=self._config_int("purge_batch_size", 100),
-                interval_seconds=self._config_int("purge_interval_seconds", 3600),
+                batch_size=self._config_positive_int("purge_batch_size", 100),
+                interval_seconds=self._config_positive_int("purge_interval_seconds", 3600),
             )
             self._retention = retention
             try:
@@ -357,7 +359,7 @@ class WeaveMemoryPlugin(Star):
                     logger.warning(
                         "织忆访问审计清理失败：%s", type(exc).__name__,
                     )
-            operation_retention_days = self._config_int(
+            operation_retention_days = self._config_non_negative_int(
                 "operation_retention_days", 365,
             )
             if operation_retention_days > 0:
@@ -411,7 +413,7 @@ class WeaveMemoryPlugin(Star):
             if diagnostics_enabled:
                 diagnostics = JsonlRecallDiagnostics(
                     data_dir / "recall_diagnostics",
-                    retention_days=self._config_int("recall_diagnostics_retention_days", 7),
+                    retention_days=self._config_positive_int("recall_diagnostics_retention_days", 7),
                     include_query=self._config_bool("recall_diagnostics_include_query", False),
                 )
                 diagnostics.cleanup()
@@ -495,11 +497,11 @@ class WeaveMemoryPlugin(Star):
             auto_memory_enabled = self._config_bool("auto_memory_enabled", True)
             composer = MemoryContextComposer(
                 hybrid or recall,
-                max_tokens=self._config_int("personal_max_tokens", 384),
+                max_tokens=self._config_positive_int("personal_max_tokens", 384),
                 max_memories=self._config_non_negative_int(
                     "personal_max_memories", 4,
                 ),
-                candidate_limit=self._config_int("personal_candidate_limit", 12),
+                candidate_limit=self._config_positive_int("personal_candidate_limit", 12),
                 auto_memory_enabled=auto_memory_enabled,
                 maintenance=lambda: coordinator.in_maintenance,
             )
@@ -507,7 +509,7 @@ class WeaveMemoryPlugin(Star):
                 self._explicit_group_admins(self._config),
             )
             group_scopes = GroupScopeService(store, group_admins, coordinator, clock)
-            destroy_backup_retention = self._config_int(
+            destroy_backup_retention = self._config_positive_int(
                 "group_destroy_backup_retention_days", 30,
             )
             group_lifecycle = GroupLifecycleService(
@@ -524,7 +526,7 @@ class WeaveMemoryPlugin(Star):
                 logger.info(f"织忆清理超期群销毁备份：{removed_backups} 份")
             group_memories = GroupMemoryService(
                 store, store, coordinator, consent, clock, ids,
-                max_active=self._config_int("group_max_active", 200),
+                max_active=self._config_positive_int("group_max_active", 200),
                 lifecycle=lifecycle,
             )
             group_recall = GroupRecallService(
@@ -536,9 +538,9 @@ class WeaveMemoryPlugin(Star):
             )
             group_composer = GroupContextComposer(
                 group_recall,
-                max_tokens=self._config_int("group_max_tokens", 192),
+                max_tokens=self._config_positive_int("group_max_tokens", 192),
                 max_memories=self._config_non_negative_int("group_max_memories", 2),
-                candidate_limit=self._config_int("group_candidate_limit", 8),
+                candidate_limit=self._config_positive_int("group_candidate_limit", 8),
                 maintenance=lambda: coordinator.in_maintenance,
             )
             if hybrid is not None:
@@ -568,11 +570,11 @@ class WeaveMemoryPlugin(Star):
                 self._hybrid_group = hybrid_group
                 group_composer = GroupContextComposer(
                     hybrid_group,
-                    max_tokens=self._config_int("group_max_tokens", 192),
+                    max_tokens=self._config_positive_int("group_max_tokens", 192),
                     max_memories=self._config_non_negative_int(
                         "group_max_memories", 2,
                     ),
-                    candidate_limit=self._config_int("group_candidate_limit", 8),
+                    candidate_limit=self._config_positive_int("group_candidate_limit", 8),
                     maintenance=lambda: coordinator.in_maintenance,
                 )
 
@@ -587,10 +589,10 @@ class WeaveMemoryPlugin(Star):
                 clock=clock,
                 ids=ids,
                 global_enabled=auto_memory_enabled,
-                max_retries=self._config_int("extraction_max_retries", 3),
-                timeout_seconds=self._config_int("extraction_timeout_seconds", 30),
-                queue_size=self._config_int("extraction_queue_size", 100),
-                candidate_ttl_days=self._config_int("candidate_ttl_days", 7),
+                max_retries=self._config_positive_int("extraction_max_retries", 3),
+                timeout_seconds=self._config_positive_int("extraction_timeout_seconds", 30),
+                queue_size=self._config_positive_int("extraction_queue_size", 100),
+                candidate_ttl_days=self._config_positive_int("candidate_ttl_days", 7),
                 rejected_keep_body=self._config_bool("rejected_keep_body", False),
                 auto_commit_enabled=self._config_bool("auto_commit_enabled", True),
                 auto_commit_confidence=self._config_float(
@@ -614,7 +616,7 @@ class WeaveMemoryPlugin(Star):
             )
             self._group_commands = AstrBotGroupCommands(
                 group_scopes, group_lifecycle, group_memories, group_recall, imports,
-                retention_days=self._config_int("group_retention_days", 90),
+                retention_days=self._config_positive_int("group_retention_days", 90),
                 backup_retention_days=destroy_backup_retention,
             )
             self._extraction_commands = AstrBotExtractionCommands(
@@ -625,8 +627,8 @@ class WeaveMemoryPlugin(Star):
             )
             self._extraction_capture = AstrBotExtractionCapture(
                 scopes, extraction, enabled=auto_memory_enabled,
-                min_messages=self._config_int("extraction_min_messages", 5),
-                summary_interval_rounds=self._config_int(
+                min_messages=self._config_positive_int("extraction_min_messages", 5),
+                summary_interval_rounds=self._config_positive_int(
                     "summary_interval_rounds", 10,
                 ),
                 summary_idle_minutes=self._config_non_negative_int(
@@ -661,7 +663,7 @@ class WeaveMemoryPlugin(Star):
                 max_memories=self._config_non_negative_int(
                     "group_personal_max_memories", 2,
                 ),
-                candidate_limit=self._config_int(
+                candidate_limit=self._config_positive_int(
                     "group_personal_candidate_limit", 8,
                 ),
                 maintenance=lambda: coordinator.in_maintenance,
@@ -693,24 +695,24 @@ class WeaveMemoryPlugin(Star):
                     "consolidation_similarity": self._config_float(
                         "consolidation_similarity", 0.9,
                     ),
-                    "summary_interval_rounds": self._config_int(
+                    "summary_interval_rounds": self._config_positive_int(
                         "summary_interval_rounds", 10,
                     ),
                     "summary_idle_minutes": self._config_non_negative_int(
                         "summary_idle_minutes", 30,
                     ),
-                    "extraction_min_messages": self._config_int(
+                    "extraction_min_messages": self._config_positive_int(
                         "extraction_min_messages", 5,
                     ),
-                    "extraction_max_retries": self._config_int("extraction_max_retries", 3),
-                    "extraction_timeout_seconds": self._config_int(
+                    "extraction_max_retries": self._config_positive_int("extraction_max_retries", 3),
+                    "extraction_timeout_seconds": self._config_positive_int(
                         "extraction_timeout_seconds", 30,
                     ),
-                    "extraction_queue_size": self._config_int("extraction_queue_size", 100),
-                    "candidate_ttl_days": self._config_int("candidate_ttl_days", 7),
+                    "extraction_queue_size": self._config_positive_int("extraction_queue_size", 100),
+                    "candidate_ttl_days": self._config_positive_int("candidate_ttl_days", 7),
                     "archive_retention_days": archive_retention_days,
-                    "purge_batch_size": self._config_int("purge_batch_size", 100),
-                    "purge_interval_seconds": self._config_int(
+                    "purge_batch_size": self._config_positive_int("purge_batch_size", 100),
+                    "purge_interval_seconds": self._config_positive_int(
                         "purge_interval_seconds", 3600,
                     ),
                     "hybrid_retrieval_enabled": provider_config.hybrid_retrieval_enabled,
@@ -747,32 +749,32 @@ class WeaveMemoryPlugin(Star):
                         index_jobs.count_by_status() if index_jobs is not None else {}
                     ),
                     "rejected_keep_body": self._config_bool("rejected_keep_body", False),
-                    "personal_max_tokens": self._config_int("personal_max_tokens", 384),
+                    "personal_max_tokens": self._config_positive_int("personal_max_tokens", 384),
                     "personal_max_memories": self._config_non_negative_int(
                         "personal_max_memories", 4,
                     ),
-                    "personal_candidate_limit": self._config_int(
+                    "personal_candidate_limit": self._config_positive_int(
                         "personal_candidate_limit", 12,
                     ),
-                    "group_max_tokens": self._config_int("group_max_tokens", 192),
+                    "group_max_tokens": self._config_positive_int("group_max_tokens", 192),
                     "group_max_memories": self._config_non_negative_int(
                         "group_max_memories", 2,
                     ),
-                    "group_candidate_limit": self._config_int("group_candidate_limit", 8),
+                    "group_candidate_limit": self._config_positive_int("group_candidate_limit", 8),
                     "group_personal_max_tokens": self._config_non_negative_int(
                         "group_personal_max_tokens", 128,
                     ),
                     "group_personal_max_memories": self._config_non_negative_int(
                         "group_personal_max_memories", 2,
                     ),
-                    "group_personal_candidate_limit": self._config_int(
+                    "group_personal_candidate_limit": self._config_positive_int(
                         "group_personal_candidate_limit", 8,
                     ),
-                    "group_max_active": self._config_int("group_max_active", 200),
-                    "group_retention_days": self._config_int("group_retention_days", 90),
+                    "group_max_active": self._config_positive_int("group_max_active", 200),
+                    "group_retention_days": self._config_positive_int("group_retention_days", 90),
                     "group_destroy_backup_retention_days": destroy_backup_retention,
                     "recall_diagnostics_enabled": diagnostics_enabled,
-                    "recall_diagnostics_retention_days": self._config_int(
+                    "recall_diagnostics_retention_days": self._config_positive_int(
                         "recall_diagnostics_retention_days", 7,
                     ),
                     "recall_diagnostics_include_query": self._config_bool(
@@ -783,12 +785,12 @@ class WeaveMemoryPlugin(Star):
                     "ledger_rotate_events": self._config_non_negative_int(
                         "ledger_rotate_events", 0,
                     ),
-                    "backup_keep_last": self._config_int("backup_keep_last", 5),
-                    "backup_retention_days": self._config_int(
+                    "backup_keep_last": self._config_positive_int("backup_keep_last", 5),
+                    "backup_retention_days": self._config_positive_int(
                         "backup_retention_days", 30,
                     ),
                 },
-                group_max_tokens=self._config_int("group_max_tokens", 192),
+                group_max_tokens=self._config_positive_int("group_max_tokens", 192),
                 group_max_memories=self._config_non_negative_int(
                     "group_max_memories", 2,
                 ),
@@ -915,7 +917,7 @@ class WeaveMemoryPlugin(Star):
             result[(platform_value, tenant_value, group_value)] = ids
         return result
 
-    def _config_int(self, key: str, default: int) -> int:
+    def _config_positive_int(self, key: str, default: int) -> int:
         if not hasattr(self._config, "get"):
             return default
         try:
@@ -939,6 +941,8 @@ class WeaveMemoryPlugin(Star):
         value = self._config.get(key, default)  # type: ignore[union-attr]
         if isinstance(value, bool):
             return value
+        if isinstance(value, int) and value in (0, 1):
+            return bool(value)
         if isinstance(value, str):
             return value.strip().lower() in {"1", "true", "yes", "on"}
         return default
@@ -1623,15 +1627,32 @@ class WeaveMemoryPlugin(Star):
             self._hybrid_group.attach_vector(vector, policy)
         self._vector_index = vector
         self._index_worker = worker
-        asyncio.get_running_loop().create_task(rebuild.rebuild_all())
+        if (
+            self._vector_rebuild_task is not None
+            and not self._vector_rebuild_task.done()
+        ):
+            self._vector_rebuild_task.cancel()
+        task = asyncio.get_running_loop().create_task(rebuild.rebuild_all())
+        task.add_done_callback(self._log_vector_rebuild_failure)
+        self._vector_rebuild_task = task
         logger.info("织忆 embedding provider 已就绪，向量通道已挂载并开始补齐。")
+
+    @staticmethod
+    def _log_vector_rebuild_failure(task: asyncio.Task[None]) -> None:
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.warning("织忆向量全量重建失败：%s", type(exc).__name__)
 
     async def _scheduled_backup_loop(self, backup: BackupService,
                                      interval_seconds: int) -> None:
         while True:
             await asyncio.sleep(interval_seconds)
             try:
-                result = await asyncio.to_thread(backup.create_backup)
+                # The SQLite connection is thread-affine; run on the loop
+                # thread like the manual backup command/API paths.
+                result = backup.create_backup()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 - background maintenance
@@ -1649,6 +1670,15 @@ class WeaveMemoryPlugin(Star):
             except asyncio.CancelledError:
                 pass
             self._embedding_attach_task = None
+        if self._vector_rebuild_task is not None:
+            self._vector_rebuild_task.cancel()
+            try:
+                await self._vector_rebuild_task
+            except asyncio.CancelledError:
+                pass
+            except Exception as exc:  # noqa: BLE001 - shutdown must not raise
+                logger.warning(f"织忆向量全量重建收尾异常：{type(exc).__name__}")
+            self._vector_rebuild_task = None
         if self._scheduled_backup_task is not None:
             self._scheduled_backup_task.cancel()
             try:

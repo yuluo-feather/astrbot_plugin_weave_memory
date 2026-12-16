@@ -1276,6 +1276,10 @@ class BackupService:
             memory_ids,
         )
         tx.execute(
+            f"DELETE FROM memory_sensitivity WHERE memory_id IN ({placeholders})",
+            memory_ids,
+        )
+        tx.execute(
             f"DELETE FROM memories WHERE id IN ({placeholders})",
             memory_ids,
         )

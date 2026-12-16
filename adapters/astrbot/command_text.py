@@ -10,5 +10,7 @@ def tail_after_command(event: Any, command: str) -> str:
     if raw.startswith("织忆"):
         raw = raw[len("织忆"):].strip()
     if raw.startswith(command):
-        return raw[len(command):].strip()
+        rest = raw[len(command):]
+        if not rest or rest[0].isspace():
+            return rest.strip()
     return raw

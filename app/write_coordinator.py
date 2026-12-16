@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -94,18 +95,30 @@ class WriteCoordinator:
         if self._maintenance:
             raise ServiceClosed("maintenance in progress")
 
+    @staticmethod
+    def _call_sync(operation: Callable[[], T]) -> T:
+        """Reject async operations: holding the write lock across an await breaks serialization."""
+        if inspect.iscoroutinefunction(operation):
+            raise TypeError("write coordinator operation must be synchronous")
+        result = operation()
+        if inspect.isawaitable(result):
+            if inspect.iscoroutine(result):
+                result.close()
+            raise TypeError("write coordinator operation must be synchronous")
+        return result
+
     def write_metadata(self, operation: Callable[[], T]) -> T:
         """Serialize synchronous scope/consent metadata writes with content writes."""
         with self._write_lock:
             self._ensure_open()
-            return operation()
+            return self._call_sync(operation)
 
     async def run_serialized(self, operation: Callable[[], T]) -> T:
         """Run a short synchronous DB operation under the same write lease."""
         async with self._lock:
             with self._write_lock:
                 self._ensure_open()
-                return operation()
+                return self._call_sync(operation)
 
     def run_metadata_serialized(self, operation: Callable[[], T], *,
                                 ledger_event_type: LedgerEventType | None = None,
@@ -127,7 +140,7 @@ class WriteCoordinator:
                     scope_id=scope_id, subject_id=subject_id,
                     memory_id=memory_id,
                 )
-            result = operation()
+            result = self._call_sync(operation)
             if intent is not None and ledger is not None:
                 ledger.record_committed(intent)
             return result
@@ -136,7 +149,7 @@ class WriteCoordinator:
         """Synchronous maintenance write (backup/restore) under the write lease."""
         with self._write_lock:
             self._ensure_open()
-            return operation()
+            return self._call_sync(operation)
 
     def run_maintenance_locked(self, operation: Callable[[], T]) -> T:
         """Hold the lease in maintenance mode: writes and injection are frozen."""
@@ -144,7 +157,7 @@ class WriteCoordinator:
             self._ensure_open()
             self._maintenance = True
             try:
-                return operation()
+                return self._call_sync(operation)
             finally:
                 self._maintenance = False
 

@@ -20,7 +20,12 @@ from ..core.ports import (
     EmbeddingProvider,
     ProviderCallAuditRepository,
 )
-from ..core.provider import ProviderCallRecord, ProviderCallResult, scope_id_hash
+from ..core.provider import (
+    ProviderCallRecord,
+    ProviderCallResult,
+    is_local_endpoint,
+    scope_id_hash,
+)
 from .embedding_cache import EmbeddingLRUCache
 from .observability import count_metric, emit_event
 from .provider_config import ProviderConfig
@@ -76,6 +81,30 @@ class ProviderPolicy:
             "allowlist": list(self._config.external_provider_allowlist),
         }
 
+    def _endpoint(self) -> str:
+        provider = self._provider
+        if provider is None:
+            return ""
+        value = getattr(provider, "endpoint", "")
+        if callable(value):
+            try:
+                value = value()
+            except Exception:  # noqa: BLE001 - metadata only
+                value = ""
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        config = getattr(provider, "provider_config", None)
+        if isinstance(config, dict):
+            for key in ("embedding_api_base", "api_base", "base_url", "endpoint"):
+                configured = config.get(key)
+                if isinstance(configured, str) and configured.strip():
+                    return configured.strip()
+        return ""
+
+    def _is_external(self) -> bool:
+        # Unknown/empty endpoints are treated as external (fail-closed).
+        return not is_local_endpoint(self._endpoint())
+
     def _allowed(self) -> bool:
         provider = self._provider
         if provider is None:
@@ -95,14 +124,15 @@ class ProviderPolicy:
     def _check_gates(self) -> None:
         if self._provider is None:
             raise IndexNotConfigured("embedding provider is not configured")
-        if not self._config.external_provider_opt_in:
-            raise IndexNotConfigured("external provider is not opted in")
-        if not self._allowed():
-            logger.warning(
-                "embedding provider %s is not in external_provider_allowlist",
-                self._provider.provider_id,
-            )
-            raise IndexNotConfigured("embedding provider is not allowlisted")
+        if self._is_external():
+            if not self._config.external_provider_opt_in:
+                raise IndexNotConfigured("external provider is not opted in")
+            if not self._allowed():
+                logger.warning(
+                    "embedding provider %s is not in external_provider_allowlist",
+                    self._provider.provider_id,
+                )
+                raise IndexNotConfigured("embedding provider is not allowlisted")
         if self.degraded:
             raise IndexNotConfigured("embedding provider is cooling down")
         if self._audit is not None and not self._audit.ensure_available():

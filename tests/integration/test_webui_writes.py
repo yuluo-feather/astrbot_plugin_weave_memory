@@ -16,6 +16,7 @@ from data.plugins.astrbot_plugin_weave_memory.adapters.sqlite.store import (
 from data.plugins.astrbot_plugin_weave_memory.adapters.sqlite.webui_state import (
     SQLiteGroupPersonalPolicyStore,
     SQLiteIdentityBindingStore,
+    SQLiteSensitivityStore,
 )
 from data.plugins.astrbot_plugin_weave_memory.adapters.system import (
     SystemClock,
@@ -51,6 +52,7 @@ from data.plugins.astrbot_plugin_weave_memory.app.write_coordinator import (
 from data.plugins.astrbot_plugin_weave_memory.core.errors import (
     AuthorizationDenied,
     Conflict,
+    StorageError,
 )
 from data.plugins.astrbot_plugin_weave_memory.core.model import (
     AdminDecision,
@@ -300,3 +302,49 @@ def test_binding_code_expires(stack):
     with pytest.raises(AuthorizationDenied):
         service.bind("dashboard-admin", expired)
     assert payload["code"]
+
+
+def test_repeated_group_enable_does_not_duplicate_consent(stack):
+    scope, _ = prepare_group(stack)
+    prepare_group(stack)
+    count = stack["db"].connection.execute(
+        "SELECT count(*) FROM memory_consents "
+        "WHERE scope_id=? AND consent_type='group_memory' AND state='GRANTED'",
+        (scope.id,),
+    ).fetchone()[0]
+    assert count == 1
+
+
+def test_group_purge_removes_sensitivity_row(stack):
+    scope, decision = prepare_group(stack)
+    writer = stack["group_memory"]
+    created, _, _ = asyncio.run(writer.create_group(
+        scope, "周末去爬山", group_label="话题",
+        operator_id="admin", decision=decision,
+    ))
+    sensitivity = SQLiteSensitivityStore(stack["db"], stack["clock"])
+    sensitivity.record(created.id, category="none", source="test")
+    assert stack["db"].connection.execute(
+        "SELECT 1 FROM memory_sensitivity WHERE memory_id=?", (created.id,),
+    ).fetchone() is not None
+    asyncio.run(writer.archive_group(
+        scope, created.id, operator_id="admin", decision=decision,
+    ))
+    asyncio.run(writer.purge_group(
+        scope, created.id, operator_id="admin", decision=decision,
+    ))
+    assert stack["db"].connection.execute(
+        "SELECT 1 FROM memory_sensitivity WHERE memory_id=?", (created.id,),
+    ).fetchone() is None
+
+
+def test_binding_conflict_does_not_consume_one_time_code(stack):
+    service = stack["identity_binding"]
+    user = personal_identity("member-atomic")
+    first_code = service.issue_code(user)["code"]
+    service.bind("dashboard-admin", first_code)
+    second_code = service.issue_code(user)["code"]
+    with pytest.raises(StorageError, match="already bound"):
+        service.bind("other-admin", second_code)
+    binding = service.bind("dashboard-admin", second_code)
+    assert binding["subject_id"] == "member-atomic"

@@ -200,6 +200,46 @@ class SQLiteIdentityBindingStore:
         except sqlite3.Error as exc:
             raise StorageError("could not store binding code") from exc
 
+    def bind_with_code(self, username: str, code: str) -> dict[str, object] | None:
+        """Consume a one-time code and write the binding in one transaction."""
+        now = self._clock.now().isoformat()
+        try:
+            with self._db.transaction() as conn:
+                row = conn.execute(
+                    "SELECT platform, tenant_id, subject_id, expires_at, used_at "
+                    "FROM webui_binding_codes WHERE code=?",
+                    (code,),
+                ).fetchone()
+                if row is None or row["used_at"] is not None:
+                    return None
+                if str(row["expires_at"]) <= now:
+                    return None
+                conn.execute(
+                    "UPDATE webui_binding_codes SET used_at=? WHERE code=?",
+                    (now, code),
+                )
+                conn.execute(
+                    "INSERT INTO webui_identity_bindings"
+                    "(username, platform, tenant_id, subject_id, bound_at) "
+                    "VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT(username) DO UPDATE SET "
+                    "platform=excluded.platform, tenant_id=excluded.tenant_id, "
+                    "subject_id=excluded.subject_id, bound_at=excluded.bound_at",
+                    (
+                        username, row["platform"], row["tenant_id"],
+                        row["subject_id"], now,
+                    ),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise StorageError("identity is already bound to another dashboard user") from exc
+        except sqlite3.Error as exc:
+            raise StorageError("could not bind identity") from exc
+        return {
+            "username": username, "platform": row["platform"],
+            "tenant_id": row["tenant_id"], "subject_id": row["subject_id"],
+            "bound_at": now, "last_used_at": None,
+        }
+
     def consume_code(self, code: str) -> Mapping[str, object] | None:
         """Atomically mark a code used; returns None when missing/expired/used."""
         now = self._clock.now().isoformat()

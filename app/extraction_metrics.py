@@ -49,9 +49,11 @@ def compute_metrics(
 
     matched = len(actual_keys & expected_keys)
     forbidden_matched = len(actual_keys & forbidden_keys)
-    attribution_wrong = sum(
-        1 for item in expected if item.subject and item.subject != subject_id
-    )
+    third_party_keys = {
+        _key(item.memory_type, item.content) for item in expected
+        if item.subject and item.subject != subject_id
+    }
+    attribution_wrong = len(actual_keys & third_party_keys)
     return ExtractionMetrics(
         expected_count=len(expected_keys),
         actual_count=len(actual_keys),

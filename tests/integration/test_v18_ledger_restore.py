@@ -746,3 +746,38 @@ def test_restore_rejects_clear_boundary_above_the_persisted_watermark(stack):
     with pytest.raises(StorageError, match="clear boundary"):
         stack.backup.restore(backup_id, mode="merge", confirm=True)
     assert row_count(stack, "memories") == 1
+
+
+def test_restore_replay_clears_orphan_sensitivity_rows(stack):
+    memory = save(stack, "带上敏感决定的记忆")
+    stack.db.connection.execute(
+        "INSERT INTO memory_sensitivity(memory_id, category, source, decided_at) "
+        "VALUES (?, ?, ?, ?)",
+        (memory.id, "none", "test", "2026-11-23T12:00:00Z"),
+    )
+    backup_id = make_backup(stack)
+    delete(stack, memory.id)
+    stack.backup.restore(backup_id, mode="merge", confirm=True)
+    assert memory.id not in memory_ids(stack)
+    assert row_count(
+        stack, "memory_sensitivity", "memory_id=?", (memory.id,),
+    ) == 0
+
+
+def test_ledger_rotation_failure_keeps_connection_usable(stack, monkeypatch):
+    from data.plugins.astrbot_plugin_weave_memory.adapters.sqlite import (
+        ledger as ledger_module,
+    )
+
+    save(stack, "轮转前")
+    original_replace = ledger_module.os.replace
+
+    def fail_replace(src, dst):
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr(ledger_module.os, "replace", fail_replace)
+    with pytest.raises(StorageError):
+        stack.ledger_store.rotate()
+    monkeypatch.setattr(ledger_module.os, "replace", original_replace)
+    memory = save(stack, "轮转失败后")
+    assert memory.id in memory_ids(stack)

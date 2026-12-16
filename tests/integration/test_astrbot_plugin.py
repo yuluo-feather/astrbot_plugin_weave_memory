@@ -1579,3 +1579,75 @@ def test_plugin_reads_and_injection_pause_during_maintenance(monkeypatch, tmp_pa
     )))[0]
     assert "维护中" not in status
     asyncio.run(plugin.terminate())
+
+
+def test_plugin_config_helpers_handle_zero_and_integer_booleans(monkeypatch, tmp_path):
+    import asyncio
+
+    plugin, _ = load_plugin(monkeypatch, tmp_path)
+    plugin._config = {
+        "operation_retention_days": 0,
+        "archive_retention_days": 0,
+        "auto_enroll": 1,
+    }
+    assert plugin._config_non_negative_int("operation_retention_days", 365) == 0
+    assert plugin._config_positive_int("archive_retention_days", 30) == 30
+    assert plugin._config_bool("auto_enroll", False) is True
+    assert plugin._config_bool("missing", False) is False
+    assert plugin._vector_index is None
+    asyncio.run(plugin.terminate())
+
+
+def test_plugin_accepts_zero_operation_retention_config(monkeypatch, tmp_path):
+    import asyncio
+
+    plugin, _ = load_plugin(monkeypatch, tmp_path, config={
+        "auto_enroll": True, "operation_retention_days": 0,
+    })
+    assert plugin._ready is True
+    asyncio.run(plugin.terminate())
+
+
+def test_scheduled_backup_runs_on_event_loop_thread(monkeypatch, tmp_path):
+    import asyncio
+    import threading
+
+    plugin, _ = load_plugin(monkeypatch, tmp_path)
+    observed = []
+
+    async def run():
+        task = asyncio.current_task()
+
+        class Backup:
+            def create_backup(self):
+                observed.append(threading.get_ident())
+                asyncio.get_running_loop().call_soon(task.cancel)
+                return {"backup_id": "b-1"}
+
+        try:
+            await plugin._scheduled_backup_loop(Backup(), 0)
+        except asyncio.CancelledError:
+            pass
+
+    main_thread = threading.get_ident()
+    asyncio.run(run())
+    assert observed == [main_thread]
+    asyncio.run(plugin.terminate())
+
+
+def test_terminate_cancels_vector_rebuild_task(monkeypatch, tmp_path):
+    import asyncio
+
+    plugin, _ = load_plugin(monkeypatch, tmp_path)
+
+    async def run():
+        async def hang():
+            await asyncio.sleep(3600)
+
+        task = asyncio.create_task(hang())
+        await asyncio.sleep(0)
+        plugin._vector_rebuild_task = task
+        await plugin.terminate()
+        assert task.cancelled()
+
+    asyncio.run(run())

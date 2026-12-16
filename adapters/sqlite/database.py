@@ -12,6 +12,7 @@ from threading import RLock
 from typing import Self
 
 from ...core.errors import ServiceClosed, StorageError
+from ...core.normalization import NORMALIZATION_VERSION
 
 _SCHEMA_V1 = (Path(__file__).parent / "migrations" / "001_initial.sql").read_text(encoding="utf-8")
 SECURE_PURGE_KEY = "secure_purge_pending"
@@ -20,11 +21,11 @@ MIGRATION_BACKUP_DIR = "migration_backups"
 
 
 def _split_sql_statements(script: str) -> list[str]:
-    """Split a migration script on top-level semicolons.
+    """Split a migration script on complete SQL statements.
 
-    Semicolons inside quoted strings, ``--`` line comments and ``/* */`` block
-    comments are preserved. Trigger bodies (``BEGIN ... END``) are not
-    special-cased; the migration files do not use them.
+    Semicolons inside quoted strings, comments and ``CREATE TRIGGER ...
+    BEGIN ... END`` bodies are preserved by using ``sqlite3.complete_statement``
+    before ending the current statement.
     """
     statements: list[str] = []
     buffer: list[str] = []
@@ -67,10 +68,13 @@ def _split_sql_statements(script: str) -> list[str]:
                 index = end + 2
             continue
         if char == ";":
-            statement = "".join(buffer).strip()
-            if statement:
-                statements.append(statement)
-            buffer.clear()
+            buffer.append(char)
+            candidate = "".join(buffer)
+            if sqlite3.complete_statement(candidate):
+                statement = candidate[:-1].strip()
+                if statement:
+                    statements.append(statement)
+                buffer.clear()
             index += 1
             continue
         buffer.append(char)
@@ -361,11 +365,25 @@ class SQLiteDatabase:
                     "CREATE INDEX IF NOT EXISTS ix_access_events_memory_time "
                     "ON memory_access_events(memory_id, accessed_at)",
                 )
+                self._verify_normalization_versions(conn)
         except sqlite3.Error as exc:
             raise StorageError(f"SQLite schema migration failed: {exc}") from exc
         finally:
             self.connection.execute("PRAGMA foreign_keys = ON")
         return backup_path
+
+    @staticmethod
+    def _verify_normalization_versions(conn: sqlite3.Connection) -> None:
+        """Fail closed when stored rows need a normalization migration first."""
+        row = conn.execute(
+            "SELECT COUNT(*) AS count FROM memories WHERE normalization_version != ?",
+            (NORMALIZATION_VERSION,),
+        ).fetchone()
+        if row is not None and int(row["count"]) > 0:
+            raise StorageError(
+                f"{int(row['count'])} memories use an unsupported normalization version; "
+                "add a migration that recomputes normalized_content before upgrading",
+            )
 
     def _ensure_rollback_guards(self, *, no_import_jobs: bool = False,
                                 no_candidates: bool = False,

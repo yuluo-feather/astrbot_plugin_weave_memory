@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 from ...core.errors import IndexUnavailable, ValidationError
 from ...core.model import MemoryStatus
+from ...core.policy.fts_relevance import filter_fts_relevance
 from ...core.ports import SearchCandidate
 from .database import SQLiteDatabase
 
@@ -237,16 +238,7 @@ class SQLiteFTSIndex:
                 (fts_query, scope_id, subject_id, scope_type, at_key, at_key, limit),
             ).fetchall()
             scored = [(row["id"], float(row["score"])) for row in rows]
-            # bm25 is negative: the smallest score is the strongest hit. Keep
-            # candidates at least `ratio` as relevant as the best one.
-            if self._relevance_ratio > 0.0 and len(scored) > 1:
-                best = min(score for _, score in scored)
-                if best < 0:
-                    cutoff = best * self._relevance_ratio
-                    return tuple(
-                        memory_id for memory_id, score in scored if score <= cutoff
-                    )
-            return tuple(memory_id for memory_id, _ in scored)
+            return filter_fts_relevance(scored, self._relevance_ratio)
         except sqlite3.Error as exc:
             raise IndexUnavailable("FTS query failed") from exc
 

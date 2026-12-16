@@ -68,9 +68,20 @@ class SQLiteVectorIndex(VectorIndex):
         self._cache_hits = 0
         self._cache_misses = 0
 
-    def _invalidate_snapshot(self) -> None:
-        self._snapshot_cache.clear()
-        self._snapshot_bytes = 0
+    def _invalidate_snapshot(self, *, scope_id: str | None = None,
+                             subject_id: str | None = None) -> None:
+        """Drop cached vectors for one scope, or all scopes when unknown."""
+        if scope_id is None or subject_id is None:
+            self._snapshot_cache.clear()
+            self._snapshot_bytes = 0
+            return
+        keys = [
+            key for key in self._snapshot_cache
+            if key[0] == scope_id and key[1] == subject_id
+        ]
+        for key in keys:
+            size, _ = self._snapshot_cache.pop(key)
+            self._snapshot_bytes = max(0, self._snapshot_bytes - size)
 
     def snapshot_cache_stats(self) -> dict[str, int]:
         return {
@@ -142,9 +153,29 @@ class SQLiteVectorIndex(VectorIndex):
                 )
         except sqlite3.Error as exc:
             raise StorageError("could not write memory embedding") from exc
-        self._invalidate_snapshot()
+        try:
+            scope_row = self._db.connection.execute(
+                "SELECT scope_id, subject_id FROM memories WHERE id=?",
+                (memory_id,),
+            ).fetchone()
+        except sqlite3.Error:
+            scope_row = None
+        if scope_row is not None:
+            self._invalidate_snapshot(
+                scope_id=str(scope_row["scope_id"]),
+                subject_id=str(scope_row["subject_id"]),
+            )
+        else:
+            self._invalidate_snapshot()
 
     def remove(self, memory_id: str) -> None:
+        try:
+            scope_row = self._db.connection.execute(
+                "SELECT scope_id, subject_id FROM memories WHERE id=?",
+                (memory_id,),
+            ).fetchone()
+        except sqlite3.Error:
+            scope_row = None
         try:
             with self._db.transaction() as conn:
                 conn.execute(
@@ -152,7 +183,13 @@ class SQLiteVectorIndex(VectorIndex):
                 )
         except sqlite3.Error as exc:
             raise StorageError("could not remove memory embedding") from exc
-        self._invalidate_snapshot()
+        if scope_row is not None:
+            self._invalidate_snapshot(
+                scope_id=str(scope_row["scope_id"]),
+                subject_id=str(scope_row["subject_id"]),
+            )
+        else:
+            self._invalidate_snapshot()
 
     def clear(self, *, scope_id: str | None = None,
               subject_id: str | None = None) -> None:
@@ -169,7 +206,7 @@ class SQLiteVectorIndex(VectorIndex):
                     )
         except sqlite3.Error as exc:
             raise StorageError("could not clear memory embeddings") from exc
-        self._invalidate_snapshot()
+        self._invalidate_snapshot(scope_id=scope_id, subject_id=subject_id)
 
     def count(self, *, scope_id: str | None = None,
               subject_id: str | None = None) -> int:

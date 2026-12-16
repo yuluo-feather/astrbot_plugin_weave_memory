@@ -393,7 +393,7 @@
     "description": "允许外部 Provider（默认关闭）",
     "type": "bool",
     "default": false,
-    "hint": "关闭时外部 Embedding/Rerank 调用次数必须为 0；开启后仍需白名单。"
+    "hint": "关闭时外部 Embedding/Rerank 调用次数必须为 0；本地 loopback endpoint（127.0.0.1/localhost/::1）不视为外部；开启后外部调用仍需白名单。"
   },
   "external_provider_allowlist": {
     "description": "外部 Provider 白名单",
@@ -402,7 +402,7 @@
       "type": "string"
     },
     "default": [],
-    "hint": "匹配 provider_id、model 或 provider_id/model；空列表表示拒绝所有外部调用。"
+    "hint": "匹配 provider_id、model 或 provider_id/model；空列表表示拒绝所有外部调用（本地 loopback endpoint 不受此限制）。"
   },
   "provider_call_audit_retention_days": {
     "description": "Provider 审计保留天数",

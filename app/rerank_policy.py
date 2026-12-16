@@ -4,16 +4,14 @@ from __future__ import annotations
 
 from time import monotonic
 from typing import Any
-from urllib.parse import urlparse
 
 from ..core.errors import IndexNotConfigured
-from ..core.provider import ProviderCallRecord, ProviderCallResult
+from ..core.provider import (
+    ProviderCallRecord,
+    ProviderCallResult,
+    is_local_endpoint,
+)
 from .sensitive_filter import KNOWN_CATEGORIES, detect_sensitive_categories
-
-
-def is_local_endpoint(url: str) -> bool:
-    host = (urlparse(url).hostname or "").lower()
-    return not host or host in {"127.0.0.1", "localhost", "::1"}
 
 
 class GuardedRerank:

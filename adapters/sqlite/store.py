@@ -1866,7 +1866,7 @@ class SQLiteMemoryStore:
         if not memory_ids:
             return
         placeholders = ",".join("?" for _ in memory_ids)
-        for table in ("memory_embeddings", "index_jobs"):
+        for table in ("memory_embeddings", "index_jobs", "memory_sensitivity"):
             if SQLiteMemoryStore._table_exists(conn, table):
                 conn.execute(
                     f"DELETE FROM {table} WHERE memory_id IN ({placeholders})",
