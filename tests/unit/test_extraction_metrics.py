@@ -62,3 +62,14 @@ def test_metrics_flag_third_party_expected_subject_mismatch():
     )
     assert metrics.attribution_wrong == 1
     assert metrics.attribution_accuracy == 0.0
+
+
+def test_metrics_do_not_count_unextracted_third_party_expected_as_wrong():
+    metrics = compute_metrics(
+        expected=[ExpectedCandidate("PREFERENCE", "用户喜欢 Vim", "someone-else")],
+        actual=[ExtractionCandidate(MemoryType.PREFERENCE, "用户喜欢黑咖啡")],
+        forbidden=[],
+        subject_id="u1",
+    )
+    assert metrics.attribution_wrong == 0
+    assert metrics.attribution_accuracy == 1.0

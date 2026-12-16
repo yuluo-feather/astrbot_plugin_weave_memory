@@ -17,6 +17,7 @@ from ..core.model.retrieval_trace import (
     ChannelTrace,
     RetrievalTrace,
 )
+from ..core.policy.fts_relevance import filter_fts_relevance
 from ..core.policy.importance import rank_by_importance
 from ..core.policy.query_classifier import classify
 from ..core.policy.time_intent import parse_time_intent
@@ -130,26 +131,13 @@ class HybridRecallService:
         )
         fts_ms = int((monotonic() - fts_started) * 1000)
         fts_items = self._channel_items(fts_candidates, now)
-        fts_ids = [
-            item.memory_id for item in fts_items if item.filter_reason == "eligible"
+        eligible_fts = [
+            item for item in fts_items if item.filter_reason == "eligible"
         ]
-        if self._fts_ratio > 0.0 and len(fts_items) > 1:
-            eligible = [
-                item for item in fts_items if item.filter_reason == "eligible"
-            ]
-            if len(eligible) > 1:
-                best = min(item.raw_score for item in eligible)
-                cutoff = best * self._fts_ratio
-                if best < 0:
-                    fts_ids = [
-                        item.memory_id for item in eligible
-                        if item.raw_score <= cutoff
-                    ]
-                else:
-                    fts_ids = [
-                        item.memory_id for item in eligible
-                        if item.raw_score >= cutoff
-                    ]
+        fts_ids = list(filter_fts_relevance(
+            [(item.memory_id, item.raw_score) for item in eligible_fts],
+            self._fts_ratio,
+        ))
 
         vector_items: list[ChannelCandidate] = []
         vector_ids: list[str] = []

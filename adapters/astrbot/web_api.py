@@ -10,9 +10,12 @@ the platform member bound to this Dashboard account (ADR-0032).
 from __future__ import annotations
 
 import inspect
+import json
+import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from ...app.import_service import IMPORT_MAX_FILE_BYTES
 from ...app.management_service import ManagementService
 from ...core.errors import (
     AuthorizationDenied,
@@ -33,6 +36,7 @@ from ...core.model import (
 )
 
 PLUGIN_NAME = "astrbot_plugin_weave_memory"
+logger = logging.getLogger(__name__)
 
 _ERROR_STATUS: tuple[tuple[type[DomainError], int], ...] = (
     (ValidationError, 400),
@@ -225,6 +229,10 @@ class AstrBotManagementApi:
                 result = await result
         except DomainError as exc:
             return _error_response(exc)
+        except Exception as exc:  # noqa: BLE001 - never leak internal errors to UI
+            logger.exception("织忆 WebAPI 处理失败：%s", type(exc).__name__)
+            return {"status": "error", "error": "InternalError",
+                    "message": "internal error"}, 500
         return {"status": "ok", "data": result}
 
     async def _run_admin(self, operation: Callable[[str], object]) -> object:
@@ -235,6 +243,10 @@ class AstrBotManagementApi:
                 result = await result
         except DomainError as exc:
             return _error_response(exc)
+        except Exception as exc:  # noqa: BLE001 - never leak internal errors to UI
+            logger.exception("织忆 WebAPI 管理操作失败：%s", type(exc).__name__)
+            return {"status": "error", "error": "InternalError",
+                    "message": "internal error"}, 500
         return {"status": "ok", "data": result}
 
     def register(self, context: object) -> bool:
@@ -566,11 +578,10 @@ class AstrBotManagementApi:
             if not isinstance(raw_values, Mapping):
                 raise ValidationError("values must be an object")
             values = dict(raw_values)
-            target = ",".join(sorted(str(key) for key in values))
             return self._settings_writer.update(
                 username, values, current=dict(self._settings_provider()),
-                require_nonce=lambda expected, _t=target: self._consume_nonce(
-                    username, body, action="settings", target=_t,
+                require_nonce=lambda expected: self._consume_nonce(
+                    username, body, action="settings", target=expected,
                 ),
             )
         return await self._run_admin(operation)
@@ -592,6 +603,18 @@ class AstrBotManagementApi:
             body = await self._proxy().json(default=None)
             if body is None:
                 raise ValidationError("request body must be a JSON export")
+            try:
+                encoded_size = len(
+                    json.dumps(
+                        body, ensure_ascii=False, separators=(",", ":"),
+                    ).encode("utf-8"),
+                )
+            except (TypeError, ValueError) as exc:
+                raise ValidationError("request body must be a JSON export") from exc
+            if encoded_size > IMPORT_MAX_FILE_BYTES:
+                raise ValidationError(
+                    f"an export may be at most {IMPORT_MAX_FILE_BYTES // (1024 * 1024)} MiB",
+                )
             return await self._service.import_group_payload(
                 platform=platform, tenant_id=tenant_id, group_id=group_id,
                 username=username, payload=body,

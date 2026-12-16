@@ -777,3 +777,19 @@ def test_maintenance_mode_freezes_writes_and_restores_the_lease(stack):
     assert [item.id for item in store.list_active(
         scope_id=scope.id, subject_id="u1",
     )] == [memory.id]
+
+
+def test_coordinator_rejects_async_operations_without_breaking_serialization(stack):
+    _, _, _, _, coordinator = stack
+
+    async def bad_operation():
+        return "never"
+
+    async def run():
+        with pytest.raises(TypeError):
+            await coordinator.run_serialized(bad_operation)
+        with pytest.raises(TypeError):
+            coordinator.write_metadata(lambda: bad_operation())
+        assert await coordinator.run_serialized(lambda: "ok") == "ok"
+
+    asyncio.run(run())

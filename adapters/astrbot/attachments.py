@@ -48,13 +48,14 @@ async def read_json_attachment(event: Any, *, max_bytes: int,
         try:
             if not source.is_file():
                 continue
-            if source.stat().st_size > max_bytes:
-                raise ValidationError(
-                    f"{purpose}：文件超过上限（{max_bytes // (1024 * 1024)} MiB）。"
-                )
-            raw = source.read_bytes()
+            with source.open("rb") as handle:
+                raw = handle.read(max_bytes + 1)
         except OSError as exc:
             raise ValidationError(f"{purpose}：附件读取失败。") from exc
+        if len(raw) > max_bytes:
+            raise ValidationError(
+                f"{purpose}：文件超过上限（{max_bytes // (1024 * 1024)} MiB）。"
+            )
         try:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError as exc:

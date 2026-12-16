@@ -35,3 +35,18 @@ def test_all_migration_files_split_into_statements():
         statements = _split_sql_statements(path.read_text(encoding="utf-8"))
         assert statements, path.name
         assert all(statement.strip() for statement in statements)
+
+
+def test_split_sql_statements_preserves_trigger_bodies():
+    script = """
+        CREATE TABLE t(x INTEGER);
+        CREATE TRIGGER trg AFTER INSERT ON t BEGIN
+            UPDATE t SET x = 1 WHERE rowid = NEW.rowid;
+        END;
+        INSERT INTO t(x) VALUES (2);
+    """
+    statements = _split_sql_statements(script)
+    assert len(statements) == 3
+    assert "CREATE TRIGGER trg" in statements[1]
+    assert "END" in statements[1]
+    assert statements[2].startswith("INSERT INTO t")

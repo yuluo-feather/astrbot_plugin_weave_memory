@@ -84,3 +84,13 @@ def test_external_provider_fails_closed_when_audit_unavailable():
     with pytest.raises(IndexNotConfigured):
         asyncio.run(guard.rerank("q", ("别的内容",), 1))
     assert provider.calls == 0
+
+
+def test_unknown_rerank_endpoint_is_treated_as_external():
+    provider = FakeProvider(endpoint="")
+    guard = GuardedRerank(
+        provider, provider_id="unknown", audit=FakeAudit(), clock=FakeClock(),
+    )
+    with pytest.raises(IndexNotConfigured):
+        asyncio.run(guard.rerank("q", ("别的内容",), 1))
+    assert provider.calls == 0

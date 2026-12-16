@@ -49,13 +49,9 @@ class IdentityBindingService:
     def bind(self, username: str, code: str) -> dict[str, object]:
         if not username.strip():
             raise AuthorizationDenied("dashboard login required")
-        payload = self._store.consume_code(code.strip())
-        if payload is None:
+        binding = self._store.bind_with_code(username, code.strip())
+        if binding is None:
             raise AuthorizationDenied("binding code is invalid, expired or already used")
-        binding = self._store.bind(
-            username, platform=str(payload["platform"]),
-            tenant_id=str(payload["tenant_id"]), subject_id=str(payload["subject_id"]),
-        )
         return self._public(binding)
 
     def resolve(self, username: str) -> Identity | None:

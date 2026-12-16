@@ -129,6 +129,23 @@ class AstrBotEmbeddingProvider(EmbeddingProvider):
         return self._model_override or self._provider_model(provider)
 
     @property
+    def endpoint(self) -> str:
+        provider = self.resolve()
+        if provider is None:
+            return ""
+        for attribute in ("base_url", "endpoint"):
+            value = getattr(provider, attribute, None)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        config = getattr(provider, "provider_config", None)
+        if isinstance(config, dict):
+            for key in ("embedding_api_base", "api_base", "base_url", "endpoint"):
+                value = config.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+        return ""
+
+    @property
     def dimension(self) -> int:
         provider = self.resolve()
         return self._provider_dimension(provider) if provider is not None else 0

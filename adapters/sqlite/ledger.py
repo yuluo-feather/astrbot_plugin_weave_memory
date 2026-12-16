@@ -397,23 +397,30 @@ class SQLiteLedger:
             if last == 0:
                 return None
             base = int(meta["base_seq"])
-            connection = self._conn()
-            try:
-                connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                connection.close()
-            except sqlite3.Error as exc:
-                raise StorageError("could not checkpoint ledger before rotation") from exc
             self.segments_dir.mkdir(parents=True, exist_ok=True)
             target = self.segments_dir / (
                 f"memory_ledger_{base:012d}_{last:012d}.sqlite3"
             )
             if target.exists():
                 raise StorageError("ledger rotation target already exists")
+            connection = self._conn()
+            try:
+                connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except sqlite3.Error as exc:
+                raise StorageError("could not checkpoint ledger before rotation") from exc
+            try:
+                connection.close()
+            finally:
+                self._connection = None
             try:
                 os.replace(self.path, target)
                 for suffix in ("-wal", "-shm"):
                     Path(str(self.path) + suffix).unlink(missing_ok=True)
             except OSError as exc:
+                try:
+                    self._open_active()
+                except StorageError:
+                    self._connection = None
                 raise StorageError("could not rotate memory ledger") from exc
             self._open_active()
             connection = self._conn()

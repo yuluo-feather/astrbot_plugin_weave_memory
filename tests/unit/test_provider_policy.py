@@ -35,7 +35,8 @@ class FakeProvider:
     model = "m"
     dimension = 2
 
-    def __init__(self) -> None:
+    def __init__(self, endpoint: str = "") -> None:
+        self.endpoint = endpoint
         self.calls = 0
         self.fail_with: BaseException | None = None
 
@@ -167,3 +168,31 @@ def test_audit_write_failure_discards_result_and_cools_down():
     with pytest.raises(IndexNotConfigured):
         asyncio.run(policy.embed_query("hello", scope_type="PERSONAL", scope_id="s"))
     assert provider.calls == 1
+
+
+def test_local_endpoint_skips_opt_in_and_allowlist_but_still_audits():
+    provider = FakeProvider(endpoint="http://127.0.0.1:11434")
+    audit = FakeAudit()
+    policy = _policy(
+        provider, audit,
+        _config(external_provider_opt_in=False, external_provider_allowlist=[]),
+    )
+    result = asyncio.run(
+        policy.embed_query("hello", scope_type="PERSONAL", scope_id="s"),
+    )
+    assert result == (1.0, 0.0)
+    assert provider.calls == 1
+    assert len(audit.records) == 1
+    assert audit.records[0].result is ProviderCallResult.OK
+
+
+def test_unknown_endpoint_is_external_and_fails_closed():
+    provider = FakeProvider(endpoint="")
+    audit = FakeAudit()
+    policy = _policy(
+        provider, audit,
+        _config(external_provider_opt_in=False, external_provider_allowlist=[]),
+    )
+    with pytest.raises(IndexNotConfigured):
+        asyncio.run(policy.embed_query("hello", scope_type="PERSONAL", scope_id="s"))
+    assert provider.calls == 0

@@ -8,6 +8,7 @@ from enum import StrEnum
 from hashlib import sha256
 from types import MappingProxyType
 from typing import Mapping
+from urllib.parse import urlparse
 
 from .errors import ValidationError
 
@@ -30,6 +31,12 @@ class ProviderFailure(StrEnum):
 
 def scope_id_hash(scope_id: str) -> str:
     return sha256(scope_id.encode("utf-8")).hexdigest()[:16]
+
+
+def is_local_endpoint(url: str) -> bool:
+    """Return True only for an explicit loopback endpoint; unknown is external."""
+    host = (urlparse(url).hostname or "").lower()
+    return host in {"127.0.0.1", "localhost", "::1"}
 
 
 @dataclass(frozen=True, slots=True)

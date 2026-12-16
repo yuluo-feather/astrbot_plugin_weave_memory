@@ -90,10 +90,11 @@ class GroupLifecycleService:
         # Contract order: grant consent first; if GRANT fails, the scope stays
         # disabled. A later enable failure keeps GRANT but leaves the scope
         # disabled, retryable with the same operation ID.
-        self._consent.grant(
-            scope, GroupConsentType.GROUP_MEMORY, operator_id=operator_id,
-            allow_disabled_scope=True,
-        )
+        if not self._consent.is_granted(scope, GroupConsentType.GROUP_MEMORY):
+            self._consent.grant(
+                scope, GroupConsentType.GROUP_MEMORY, operator_id=operator_id,
+                allow_disabled_scope=True,
+            )
         changed = self._coordinator.write_metadata(
             lambda: self._store.enable_scope(
                 scope.id, operation_id=op, operator_type=OperatorType.ADMIN,

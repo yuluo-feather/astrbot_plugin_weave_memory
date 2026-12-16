@@ -3,8 +3,14 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 
+from data.plugins.astrbot_plugin_weave_memory.adapters.astrbot import (
+    web_api as web_api_module,
+)
 from data.plugins.astrbot_plugin_weave_memory.adapters.astrbot.web_api import (
     AstrBotManagementApi,
+)
+from data.plugins.astrbot_plugin_weave_memory.app.settings_service import (
+    SettingsWriteService,
 )
 from data.plugins.astrbot_plugin_weave_memory.app.webui_security import WebUiSecurity
 from data.plugins.astrbot_plugin_weave_memory.core.errors import (
@@ -377,3 +383,67 @@ def test_backup_list_requires_explicit_admin_whitelist():
     assert result["status"] == "ok"
     assert result["data"]["items"][0]["backup_id"] == "b1"
     assert service.calls == [("list_backups", {})]
+
+
+def test_import_rejects_oversized_body(monkeypatch):
+    monkeypatch.setattr(web_api_module, "IMPORT_MAX_FILE_BYTES", 32)
+    api, service = make_api(
+        username="admin",
+        query={"platform": "astrbot", "tenant_id": "t", "group_id": "g"},
+        admin_usernames=("admin",), body={"memories": ["x" * 100]}, csrf=False,
+    )
+    payload, status = asyncio.run(api.h_import())
+    assert status == 400
+    assert payload["error"] == "ValidationError"
+    assert service.calls == []
+
+
+def test_settings_mixed_save_uses_important_nonce_target():
+    schema = {
+        "operation_retention_days": {"type": "int", "default": 365},
+        "candidate_ttl_days": {"type": "int", "default": 7},
+    }
+    written = []
+    writer = SettingsWriteService(schema, writer=written.append)
+    security = WebUiSecurity(FakeClock())
+    token = security.issue_token("admin")["csrf_token"]
+    nonce = security.issue_nonce(
+        "admin", action="settings", target="operation_retention_days",
+    )["nonce"]
+    request = FakeRequest(
+        username="admin",
+        body={
+            "csrf_token": token,
+            "nonce": nonce,
+            "values": {"operation_retention_days": 0, "candidate_ttl_days": 5},
+        },
+    )
+    api = AstrBotManagementApi(
+        FakeService(), admin_usernames=("admin",),
+        settings_writer=writer,
+        settings_provider=lambda: {
+            "operation_retention_days": 365, "candidate_ttl_days": 7,
+        },
+        security=security, request_provider=lambda: request,
+    )
+    result = asyncio.run(api.h_update_settings())
+    assert result["status"] == "ok"
+    assert result["data"]["saved"] == [
+        "candidate_ttl_days", "operation_retention_days",
+    ]
+    assert written[-1]["operation_retention_days"] == 0
+    assert written[-1]["candidate_ttl_days"] == 5
+
+
+def test_non_domain_error_returns_generic_500():
+    api, service = make_api(username="admin")
+
+    def boom():
+        raise RuntimeError("sensitive internal detail")
+
+    service.overview = boom
+    payload, status = asyncio.run(api.h_overview())
+    assert status == 500
+    assert payload == {
+        "status": "error", "error": "InternalError", "message": "internal error",
+    }

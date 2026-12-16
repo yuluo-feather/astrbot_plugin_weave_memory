@@ -654,3 +654,13 @@ def test_read_rejects_unknown_normalization_version(sqlite_stack):
     )
     with pytest.raises(StorageError, match="normalization version 999"):
         store.get(memory.id, scope_id=scope.id, subject_id="user-1")
+
+
+def test_migrate_rejects_unknown_normalization_version(sqlite_stack):
+    db, store, _, scope = sqlite_stack
+    memory = add_memory(store, scope)
+    db.connection.execute(
+        "UPDATE memories SET normalization_version=999 WHERE id=?", (memory.id,),
+    )
+    with pytest.raises(StorageError, match="unsupported normalization version"):
+        db.migrate()
