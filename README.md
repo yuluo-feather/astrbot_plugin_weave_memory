@@ -8,7 +8,7 @@
   <a href="https://astrbot.app"><img src="https://img.shields.io/badge/AstrBot-Plugin-ff9ecb" alt="AstrBot Plugin"/></a>
   <img src="https://img.shields.io/badge/version-v1.0.0--dev.1-f8a5c2" alt="v1.0.0-dev.1"/>
   <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB" alt="Python 3.12+"/>
-  <img src="https://img.shields.io/badge/AstrBot-%3E%3D4.29.4%2C%3C4.30-ff9ecb" alt="AstrBot 4.29.4"/>
+  <img src="https://img.shields.io/badge/AstrBot-%3E%3D4.29.4%2C%3C5-ff9ecb" alt="AstrBot >=4.29.4,<5"/>
   <img src="https://img.shields.io/badge/status-dev%20preview-orange" alt="dev preview"/>
   <img src="https://img.shields.io/badge/License-Proprietary-6b7280" alt="Proprietary"/>
 </p>
@@ -238,7 +238,7 @@ Agent 工具：`weave_memory_search/get/list/history` 仅访问当前 Personal S
 
 ## 📦 安装方法
 
-> ⚠️ **运行环境要求**：**AstrBot >=4.29.4,<4.30**；**Python >=3.12**；SQLite 必须启用 **FTS5**。插件本身不依赖第三方 Python 包。
+> ⚠️ **运行环境要求**：**AstrBot >=4.29.4,<5**；**Python >=3.12**；SQLite 必须启用 **FTS5**。插件本身不依赖第三方 Python 包。
 
 ### 🌷 方式一：从 GitHub 仓库地址安装
 
