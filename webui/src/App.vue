@@ -62,12 +62,6 @@ onMounted(refresh);
       </v-list>
 
       <div class="drawer-bottom">
-        <div class="mascot-card">
-          <div class="mascot-spark" aria-hidden="true">✧</div>
-          <img class="mascot-illustration" src="./assets/weave-mascot.svg" alt="" aria-hidden="true" />
-          <div class="mascot-title">记忆正在被好好保存</div>
-          <div class="mascot-subtitle">每一个片段，都值得珍藏。</div>
-        </div>
         <div class="drawer-version">WEAVE MEMORY · CONTROL DESK</div>
       </div>
     </v-navigation-drawer>
