@@ -25,7 +25,6 @@ class GroupConsentType(StrEnum):
 class ExtractionConsentType(StrEnum):
     CAPTURE = "extraction_capture"
     AUTO_EXTRACT = "extraction_auto_extract"
-    EXTERNAL_MODEL = "extraction_external_model"
     STORE_CANDIDATE = "extraction_store_candidate"
     SENSITIVE_CATEGORIES = "extraction_sensitive_categories"
 

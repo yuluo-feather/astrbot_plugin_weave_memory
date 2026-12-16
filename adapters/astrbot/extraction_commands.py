@@ -18,23 +18,19 @@ from .identity import AstrBotIdentityAdapter
 _ABILITY = {
     "capture": ExtractionConsentType.CAPTURE,
     "auto_extract": ExtractionConsentType.AUTO_EXTRACT,
-    "external_model": ExtractionConsentType.EXTERNAL_MODEL,
     "store_candidate": ExtractionConsentType.STORE_CANDIDATE,
     "捕获": ExtractionConsentType.CAPTURE,
     "自动提取": ExtractionConsentType.AUTO_EXTRACT,
-    "外部模型": ExtractionConsentType.EXTERNAL_MODEL,
     "保存候选": ExtractionConsentType.STORE_CANDIDATE,
 }
 _ABILITY_LABEL = {
     ExtractionConsentType.CAPTURE: "捕获",
     ExtractionConsentType.AUTO_EXTRACT: "自动提取",
-    ExtractionConsentType.EXTERNAL_MODEL: "外部模型",
     ExtractionConsentType.STORE_CANDIDATE: "保存候选",
 }
 _ALL_ABILITIES = (
     ExtractionConsentType.CAPTURE,
     ExtractionConsentType.AUTO_EXTRACT,
-    ExtractionConsentType.EXTERNAL_MODEL,
     ExtractionConsentType.STORE_CANDIDATE,
 )
 _CATEGORY_ALIAS = {
@@ -48,7 +44,7 @@ _CATEGORY_ALIAS = {
 }
 
 _USAGE = (
-    "用法：/织忆 提取 开启 <capture|auto_extract|external_model|store_candidate|全部>\n"
+    "用法：/织忆 提取 开启 <capture|auto_extract|store_candidate|全部>\n"
     "/织忆 提取 关闭 <能力>\n"
     "/织忆 提取 敏感 <类别...>（清空表示不保存敏感类别）\n"
     "/织忆 提取 取消 <任务ID>\n"
@@ -134,7 +130,7 @@ class AstrBotExtractionCommands:
             text = f"已开启：{'、'.join(granted) if granted else '无'}。"
             if failed:
                 text += f" 未开启：{'、'.join(failed)}。"
-            return text + "\n外部模型未开启时不会执行自动提取。"
+            return text + "\n自动提取使用 AstrBot 当前对话模型。"
         consent_type = _ABILITY.get(ability)
         if consent_type is None:
             return _USAGE
@@ -178,7 +174,7 @@ class AstrBotExtractionCommands:
         lines = [
             f"自动沉淀总开关：{state(gates.global_enabled)}",
             f"捕获：{state(gates.capture_consent)}；自动提取：{state(gates.auto_extract_consent)}；"
-            f"外部模型：{state(gates.external_model_consent)}；保存候选：{state(gates.store_candidate_consent)}",
+            f"保存候选：{state(gates.store_candidate_consent)}",
             f"敏感白名单：{'、'.join(gates.sensitive_categories) if gates.sensitive_categories else '无'}",
             "当前有效：捕获={}；提取={}；保存候选={}".format(
                 state(gates.can_capture), state(gates.can_extract), state(gates.can_store),
