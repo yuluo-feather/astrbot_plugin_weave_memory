@@ -11,6 +11,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from ..core.errors import AuthorizationDenied, ValidationError
+from .settings_catalog import SETTING_GROUPS, SETTING_LABELS, SETTINGS_GROUPS
 
 # Keys whose change can weaken the safety boundary: administrator name lists,
 # provider opt-in/allowlist, safety switches, retention/purge thresholds and
@@ -63,15 +64,39 @@ class SettingsWriteService:
         for key, spec in self._schema.items():
             if not isinstance(spec, Mapping):
                 continue
+            options = []
+            raw_options = spec.get("options")
+            raw_labels = spec.get("labels")
+            if isinstance(raw_options, list):
+                for index, value in enumerate(raw_options):
+                    label = (
+                        raw_labels[index]
+                        if isinstance(raw_labels, list) and index < len(raw_labels)
+                        else str(value)
+                    )
+                    options.append({"value": value, "label": str(label)})
+            label = SETTING_LABELS.get(key) or str(spec.get("description") or key)
             items.append({
                 "key": key,
+                "label": label,
+                "description": str(spec.get("description") or ""),
+                "hint": str(spec.get("hint") or ""),
+                "group": SETTING_GROUPS.get(key, "other"),
+                "options": options,
                 "type": spec.get("type", "string"),
                 "default": spec.get("default"),
                 "important": key in IMPORTANT_KEYS,
                 "writable": key not in SECRET_KEYS,
                 "hot_apply": key in HOT_APPLY_KEYS,
             })
-        return {"items": items}
+        groups = [dict(group) for group in SETTINGS_GROUPS]
+        if any(item["group"] == "other" for item in items):
+            groups.append({
+                "id": "other",
+                "title": "其他",
+                "description": "尚未归类的配置项。",
+            })
+        return {"groups": groups, "items": items}
 
     def update(self, username: str, values: Mapping[str, object], *,
                current: Mapping[str, object],

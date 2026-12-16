@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import pytest
 from data.plugins.astrbot_plugin_weave_memory.app.settings_service import (
     SettingsWriteService,
@@ -78,3 +81,34 @@ def test_empty_update_is_rejected():
     service, _saved = make_service()
     with pytest.raises(ValidationError):
         service.update("admin", {}, current={}, require_nonce=lambda _k: None)
+
+
+def test_describe_returns_chinese_metadata_for_full_schema():
+    schema = json.loads(
+        (Path(__file__).resolve().parents[2] / "_conf_schema.json").read_text(
+            encoding="utf-8",
+        ),
+    )
+    service = SettingsWriteService(schema, writer=lambda _values: None)
+    payload = service.describe()
+    group_ids = [group["id"] for group in payload["groups"]]
+    assert group_ids == [
+        "personal", "extraction", "group", "retrieval",
+        "provider", "storage", "security",
+    ]
+    items = {item["key"]: item for item in payload["items"]}
+    assert set(items) == set(schema)
+    for key, item in items.items():
+        assert item["label"] and item["label"] != key, key
+        assert item["group"] in group_ids, key
+        assert isinstance(item["description"], str)
+        assert isinstance(item["hint"], str)
+        assert isinstance(item["options"], list)
+    assert items["candidate_ttl_days"]["label"] == "候选记忆有效期（天）"
+    assert {
+        "value": 7, "label": "7 天 推荐",
+    } in items["candidate_ttl_days"]["options"]
+    assert items["query_classifier_mode"]["options"] == [
+        {"value": "rules", "label": "规则分类"},
+        {"value": "off", "label": "关闭"},
+    ]
