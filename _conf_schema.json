@@ -175,7 +175,7 @@
     "description": "可选重排（默认开启）",
     "type": "bool",
     "default": true,
-    "hint": "默认启用；需要 rerank_provider_id，未配置或失败时保持 RRF 顺序。外部托管 rerank 仍需 provider opt-in。"
+    "hint": "默认启用；需要 rerank_provider_id，未配置或失败时保持 RRF 顺序。重排 Provider 从 AstrBot 已配置的重排模型中选择。"
   },
   "query_classifier_mode": {
     "description": "查询分类模式",
@@ -250,16 +250,11 @@
     "hint": "按 scope 缓存已授权向量快照；0 表示关闭。写入/删除/清空/恢复会失效。"
   },
   "embedding_provider_id": {
-    "description": "Embedding Provider ID",
+    "description": "嵌入模型（向量 Provider）",
     "type": "string",
     "default": "",
-    "hint": "留空时自动使用宿主第一个已注册的 embedding provider；填写后只认该 ID，不可用则保持 FTS。"
-  },
-  "embedding_model": {
-    "description": "Embedding 模型",
-    "type": "string",
-    "default": "",
-    "hint": "留空时读取 provider 自身配置或 get_model()。"
+    "_special": "select_provider_embedding",
+    "hint": "从 AstrBot 已配置的嵌入模型中选择，实际模型由该 Provider 配置决定；留空时自动使用第一个可用的嵌入 Provider，不可用则保持 FTS。"
   },
   "embedding_batch_size": {
     "description": "Embedding 批大小",
@@ -302,16 +297,11 @@
     "hint": "发送前截断，避免超长文本与 token 限制；范围 200–8000。"
   },
   "rerank_provider_id": {
-    "description": "Rerank Provider ID",
+    "description": "重排模型（重排 Provider）",
     "type": "string",
     "default": "",
-    "hint": "留空时即使 rerank_enabled=true 也跳过重排。"
-  },
-  "rerank_model": {
-    "description": "Rerank 模型",
-    "type": "string",
-    "default": "",
-    "hint": "可选；留空由 provider 决定。"
+    "_special": "select_provider_rerank",
+    "hint": "从 AstrBot 已配置的重排模型中选择，实际模型由该 Provider 配置决定；留空时即使 rerank_enabled=true 也跳过重排。"
   },
   "rerank_timeout_seconds": {
     "description": "Rerank 调用超时（秒）",
@@ -388,21 +378,6 @@
       "2 分钟",
       "5 分钟"
     ]
-  },
-  "external_provider_opt_in": {
-    "description": "允许外部 Provider（默认关闭）",
-    "type": "bool",
-    "default": false,
-    "hint": "关闭时外部 Embedding/Rerank 调用次数必须为 0；本地 loopback endpoint（127.0.0.1/localhost/::1）不视为外部；开启后外部调用仍需白名单。"
-  },
-  "external_provider_allowlist": {
-    "description": "外部 Provider 白名单",
-    "type": "list",
-    "items": {
-      "type": "string"
-    },
-    "default": [],
-    "hint": "匹配 provider_id、model 或 provider_id/model；空列表表示拒绝所有外部调用（本地 loopback endpoint 不受此限制）。"
   },
   "provider_call_audit_retention_days": {
     "description": "Provider 审计保留天数",

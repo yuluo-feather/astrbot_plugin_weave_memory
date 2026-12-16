@@ -1,4 +1,4 @@
-"""Provider data-boundary policy: opt-in, allowlist, sensitivity, audit, cache."""
+"""Provider call policy: sensitivity filtering, audit, cooldown, cache."""
 
 from __future__ import annotations
 
@@ -20,12 +20,7 @@ from ..core.ports import (
     EmbeddingProvider,
     ProviderCallAuditRepository,
 )
-from ..core.provider import (
-    ProviderCallRecord,
-    ProviderCallResult,
-    is_local_endpoint,
-    scope_id_hash,
-)
+from ..core.provider import ProviderCallRecord, ProviderCallResult, scope_id_hash
 from .embedding_cache import EmbeddingLRUCache
 from .observability import count_metric, emit_event
 from .provider_config import ProviderConfig
@@ -77,62 +72,11 @@ class ProviderPolicy:
             "dim": provider.dimension if provider else None,
             "degraded": self.degraded,
             "cache_hits": self._cache.hits,
-            "external_opt_in": self._config.external_provider_opt_in,
-            "allowlist": list(self._config.external_provider_allowlist),
         }
-
-    def _endpoint(self) -> str:
-        provider = self._provider
-        if provider is None:
-            return ""
-        value = getattr(provider, "endpoint", "")
-        if callable(value):
-            try:
-                value = value()
-            except Exception:  # noqa: BLE001 - metadata only
-                value = ""
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-        config = getattr(provider, "provider_config", None)
-        if isinstance(config, dict):
-            for key in ("embedding_api_base", "api_base", "base_url", "endpoint"):
-                configured = config.get(key)
-                if isinstance(configured, str) and configured.strip():
-                    return configured.strip()
-        return ""
-
-    def _is_external(self) -> bool:
-        # Unknown/empty endpoints are treated as external (fail-closed).
-        return not is_local_endpoint(self._endpoint())
-
-    def _allowed(self) -> bool:
-        provider = self._provider
-        if provider is None:
-            return False
-        if not self._config.external_provider_opt_in:
-            return False
-        allowlist = self._config.external_provider_allowlist
-        if not allowlist:
-            return False
-        candidates = {
-            provider.provider_id,
-            provider.model,
-            f"{provider.provider_id}/{provider.model}",
-        }
-        return any(item in candidates for item in allowlist)
 
     def _check_gates(self) -> None:
         if self._provider is None:
             raise IndexNotConfigured("embedding provider is not configured")
-        if self._is_external():
-            if not self._config.external_provider_opt_in:
-                raise IndexNotConfigured("external provider is not opted in")
-            if not self._allowed():
-                logger.warning(
-                    "embedding provider %s is not in external_provider_allowlist",
-                    self._provider.provider_id,
-                )
-                raise IndexNotConfigured("embedding provider is not allowlisted")
         if self.degraded:
             raise IndexNotConfigured("embedding provider is cooling down")
         if self._audit is not None and not self._audit.ensure_available():

@@ -36,7 +36,6 @@ def test_v2_defaults_are_safe_and_frozen():
         "fts_relevance_ratio": 0.3,
         "vector_snapshot_cache_mb": 64,
         "embedding_provider_id": "",
-        "embedding_model": "",
         "embedding_batch_size": 50,
         "embedding_cache_mb": 100,
         "embedding_cache_ttl_minutes": 30,
@@ -44,8 +43,6 @@ def test_v2_defaults_are_safe_and_frozen():
         "embedding_max_text_chars": 1200,
         "rerank_max_docs": 16,
         "rerank_max_text_chars": 1200,
-        "external_provider_opt_in": False,
-        "external_provider_allowlist": [],
         "provider_call_audit_retention_days": 90,
         "index_job_max_attempts": 5,
         "index_worker_interval_seconds": 15,
@@ -57,3 +54,16 @@ def test_v2_defaults_are_safe_and_frozen():
         assert key in schema, key
         assert schema[key]["default"] == default, key
 
+
+
+def test_model_selector_schema_and_removed_provider_gates():
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    assert schema["embedding_provider_id"]["_special"] == "select_provider_embedding"
+    assert schema["rerank_provider_id"]["_special"] == "select_provider_rerank"
+    for removed in (
+        "external_provider_opt_in",
+        "external_provider_allowlist",
+        "embedding_model",
+        "rerank_model",
+    ):
+        assert removed not in schema

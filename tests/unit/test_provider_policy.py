@@ -71,11 +71,7 @@ class FakeAudit:
 
 
 def _config(**overrides):
-    values = {
-        "external_provider_opt_in": True,
-        "external_provider_allowlist": ["fake"],
-        "embedding_timeout_seconds": 1,
-    }
+    values = {"embedding_timeout_seconds": 1}
     values.update(overrides)
     return ProviderConfig.from_mapping(values)
 
@@ -87,30 +83,20 @@ def _policy(provider, audit, config=None):
     )
 
 
-def test_opt_in_off_makes_zero_provider_calls():
-    provider = FakeProvider()
+def test_configured_provider_runs_without_opt_in_or_allowlist():
+    provider = FakeProvider(endpoint="https://embed.example.com/v1")
     audit = FakeAudit()
-    policy = _policy(provider, audit, _config(external_provider_opt_in=False))
-    with pytest.raises(IndexNotConfigured):
-        asyncio.run(policy.embed_query("hello", scope_type="PERSONAL", scope_id="s"))
-    assert provider.calls == 0
-    assert audit.records == []
+    policy = _policy(provider, audit)
+    result = asyncio.run(
+        policy.embed_query("hello", scope_type="PERSONAL", scope_id="s"),
+    )
+    assert result == (1.0, 0.0)
+    assert provider.calls == 1
+    assert len(audit.records) == 1
+    assert audit.records[0].result is ProviderCallResult.OK
 
 
-def test_empty_or_missed_allowlist_fails_closed():
-    provider = FakeProvider()
-    audit = FakeAudit()
-    for allowlist in ([], ["other"]):
-        policy = _policy(
-            provider, audit, _config(external_provider_allowlist=allowlist),
-        )
-        with pytest.raises(IndexNotConfigured):
-            asyncio.run(policy.embed_query("hello", scope_type="PERSONAL", scope_id="s"))
-    assert provider.calls == 0
-    assert audit.records == []
-
-
-def test_allowlisted_call_is_audited_and_cached():
+def test_call_is_audited_and_cached():
     provider = FakeProvider()
     audit = FakeAudit()
     policy = _policy(provider, audit)
@@ -168,31 +154,3 @@ def test_audit_write_failure_discards_result_and_cools_down():
     with pytest.raises(IndexNotConfigured):
         asyncio.run(policy.embed_query("hello", scope_type="PERSONAL", scope_id="s"))
     assert provider.calls == 1
-
-
-def test_local_endpoint_skips_opt_in_and_allowlist_but_still_audits():
-    provider = FakeProvider(endpoint="http://127.0.0.1:11434")
-    audit = FakeAudit()
-    policy = _policy(
-        provider, audit,
-        _config(external_provider_opt_in=False, external_provider_allowlist=[]),
-    )
-    result = asyncio.run(
-        policy.embed_query("hello", scope_type="PERSONAL", scope_id="s"),
-    )
-    assert result == (1.0, 0.0)
-    assert provider.calls == 1
-    assert len(audit.records) == 1
-    assert audit.records[0].result is ProviderCallResult.OK
-
-
-def test_unknown_endpoint_is_external_and_fails_closed():
-    provider = FakeProvider(endpoint="")
-    audit = FakeAudit()
-    policy = _policy(
-        provider, audit,
-        _config(external_provider_opt_in=False, external_provider_allowlist=[]),
-    )
-    with pytest.raises(IndexNotConfigured):
-        asyncio.run(policy.embed_query("hello", scope_type="PERSONAL", scope_id="s"))
-    assert provider.calls == 0

@@ -15,7 +15,6 @@ SCHEMA = {
     "personal_max_memories": {"type": "int", "default": 4},
     "api_admin_usernames": {"type": "list", "default": []},
     "webui_enabled": {"type": "bool", "default": True},
-    "embedding_model": {"type": "string", "default": ""},
     "provider_api_key": {"type": "string", "default": ""},
 }
 
@@ -112,3 +111,34 @@ def test_describe_returns_chinese_metadata_for_full_schema():
         {"value": "rules", "label": "规则分类"},
         {"value": "off", "label": "关闭"},
     ]
+
+
+def test_describe_uses_dynamic_provider_choices():
+    schema = {
+        "embedding_provider_id": {"type": "string", "default": ""},
+        "rerank_provider_id": {"type": "string", "default": ""},
+    }
+
+    def choices(key):
+        if key == "embedding_provider_id":
+            return [
+                {"value": "", "label": "自动（使用第一个可用的嵌入模型）"},
+                {"value": "emb", "label": "emb（bge-m3）"},
+            ]
+        return [
+            {"value": "", "label": "不使用重排"},
+            {"value": "rr", "label": "rr（bge-reranker）"},
+        ]
+
+    service = SettingsWriteService(
+        schema, writer=lambda _values: None, choice_provider=choices,
+    )
+    items = {item["key"]: item for item in service.describe()["items"]}
+    assert items["embedding_provider_id"]["options"][1] == {
+        "value": "emb", "label": "emb（bge-m3）",
+    }
+    assert items["rerank_provider_id"]["options"][0] == {
+        "value": "", "label": "不使用重排",
+    }
+    assert items["embedding_provider_id"]["group"] == "provider"
+    assert items["rerank_provider_id"]["group"] == "retrieval"

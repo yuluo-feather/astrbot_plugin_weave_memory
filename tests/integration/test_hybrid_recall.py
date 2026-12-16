@@ -149,8 +149,6 @@ def _policy():
     return ProviderPolicy(
         FakeProvider(),
         ProviderConfig.from_mapping({
-            "external_provider_opt_in": True,
-            "external_provider_allowlist": ["fake"],
         }),
         None, EmbeddingLRUCache(max_mb=1, ttl_seconds=60), FixedClock(),
     )

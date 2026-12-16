@@ -1,4 +1,4 @@
-"""Provider boundary and audit wrapper for rerank calls (V2.0 §3.4)."""
+"""Sensitive-content and audit wrapper for rerank calls (V2.0 §3.4)."""
 
 from __future__ import annotations
 
@@ -6,26 +6,20 @@ from time import monotonic
 from typing import Any
 
 from ..core.errors import IndexNotConfigured
-from ..core.provider import (
-    ProviderCallRecord,
-    ProviderCallResult,
-    is_local_endpoint,
-)
+from ..core.provider import ProviderCallRecord, ProviderCallResult
 from .sensitive_filter import KNOWN_CATEGORIES, detect_sensitive_categories
 
 
 class GuardedRerank:
-    """Checks the provider boundary, filters sensitive text and audits calls."""
+    """Filters sensitive text and audits rerank calls."""
 
     def __init__(self, provider: Any, *, provider_id: str,
                  audit: Any | None, clock: Any | None,
-                 allow_external: bool = False,
                  allowed_categories: tuple[str, ...] = ()) -> None:
         self._provider = provider
         self.provider_id = provider_id
         self._audit = audit
         self._clock = clock
-        self._allow_external = allow_external
         self._allowed = frozenset(allowed_categories) & frozenset(KNOWN_CATEGORIES)
 
     @property
@@ -57,12 +51,7 @@ class GuardedRerank:
             self._record(ProviderCallResult.SKIPPED, blocked)
             raise IndexNotConfigured("sensitive content is not sent to rerank")
 
-        endpoint = str(getattr(self._provider, "endpoint", "") or "")
-        external = not is_local_endpoint(endpoint)
-        if external and not self._allow_external:
-            self._record(ProviderCallResult.SKIPPED, detected)
-            raise IndexNotConfigured("external rerank provider is not allowed")
-        if external and self._audit is not None:
+        if self._audit is not None:
             ensure = getattr(self._audit, "ensure_available", None)
             if callable(ensure) and not ensure():
                 raise IndexNotConfigured("provider audit is unavailable")

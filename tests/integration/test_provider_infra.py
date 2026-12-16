@@ -68,7 +68,7 @@ class Context:
 
 def test_astrbot_embedding_provider_binds_and_batches():
     host = HostProvider()
-    provider = AstrBotEmbeddingProvider(Context(host), "fake", "", batch_size=2)
+    provider = AstrBotEmbeddingProvider(Context(host), "fake", batch_size=2)
     assert provider.model == "host-model"
     assert provider.dimension == 2
     vectors = asyncio.run(provider.embed_documents(("a", "b", "c")))

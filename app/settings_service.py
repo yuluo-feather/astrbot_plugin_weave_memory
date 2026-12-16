@@ -14,14 +14,12 @@ from ..core.errors import AuthorizationDenied, ValidationError
 from .settings_catalog import SETTING_GROUPS, SETTING_LABELS, SETTINGS_GROUPS
 
 # Keys whose change can weaken the safety boundary: administrator name lists,
-# provider opt-in/allowlist, safety switches, retention/purge thresholds and
-# backup windows. ADR-0031 requires an administrator plus a one-time nonce.
+# safety switches, retention/purge thresholds and backup windows. ADR-0031
+# requires an administrator plus a one-time nonce.
 IMPORTANT_KEYS: frozenset[str] = frozenset({
     "command_admin_ids",
     "api_admin_usernames",
     "group_admin_ids",
-    "external_provider_opt_in",
-    "external_provider_allowlist",
     "ledger_first_enabled",
     "rejected_keep_body",
     "auto_enroll",
@@ -55,9 +53,13 @@ HOT_APPLY_KEYS: frozenset[str] = frozenset({
 
 class SettingsWriteService:
     def __init__(self, schema: Mapping[str, object], *,
-                 writer: Callable[[dict[str, object]], None]) -> None:
+                 writer: Callable[[dict[str, object]], None],
+                 choice_provider: (
+                     Callable[[str], list[dict[str, object]] | None] | None
+                 ) = None) -> None:
         self._schema = dict(schema)
         self._writer = writer
+        self._choice_provider = choice_provider
 
     def describe(self) -> dict[str, object]:
         items = []
@@ -75,6 +77,21 @@ class SettingsWriteService:
                         else str(value)
                     )
                     options.append({"value": value, "label": str(label)})
+            if not options and self._choice_provider is not None:
+                try:
+                    dynamic = self._choice_provider(key)
+                except Exception:  # noqa: BLE001 - host provider lookup is optional
+                    dynamic = None
+                if isinstance(dynamic, list):
+                    for choice in dynamic:
+                        if not isinstance(choice, Mapping):
+                            continue
+                        value = choice.get("value")
+                        label = choice.get("label")
+                        if isinstance(value, (str, int, float)) and isinstance(
+                            label, str,
+                        ):
+                            options.append({"value": value, "label": label})
             label = SETTING_LABELS.get(key) or str(spec.get("description") or key)
             items.append({
                 "key": key,

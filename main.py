@@ -205,7 +205,6 @@ class WeaveMemoryPlugin(Star):
                 try:
                     provider = AstrBotEmbeddingProvider(
                         self.context, provider_config.embedding_provider_id,
-                        provider_config.embedding_model,
                         batch_size=provider_config.embedding_batch_size,
                     )
                 except Exception as exc:  # noqa: BLE001 - provider is optional
@@ -439,30 +438,10 @@ class WeaveMemoryPlugin(Star):
                         rerank_provider = AstrBotRerankProvider(
                             self.context, provider_config.rerank_provider_id,
                         )
-                        allow_external = bool(
-                            provider_config.external_provider_opt_in
-                            and provider_config.external_provider_allowlist
-                            and (
-                                provider_config.rerank_provider_id
-                                in provider_config.external_provider_allowlist
-                                or (
-                                    provider_config.rerank_model
-                                    and provider_config.rerank_model
-                                    in provider_config.external_provider_allowlist
-                                )
-                                or (
-                                    provider_config.rerank_model
-                                    and f"{provider_config.rerank_provider_id}/"
-                                    f"{provider_config.rerank_model}"
-                                    in provider_config.external_provider_allowlist
-                                )
-                            )
-                        )
                         rerank_provider = GuardedRerank(
                             rerank_provider,
                             provider_id=provider_config.rerank_provider_id,
                             audit=provider_audit, clock=clock,
-                            allow_external=allow_external,
                         )
                     except Exception as exc:  # noqa: BLE001 - optional provider
                         logger.warning(
@@ -729,8 +708,7 @@ class WeaveMemoryPlugin(Star):
                         provider_config.vector_snapshot_cache_mb
                     ),
                     "embedding_provider_id": provider_config.embedding_provider_id,
-                    "embedding_model": provider_config.embedding_model,
-                    "external_provider_opt_in": provider_config.external_provider_opt_in,
+                    "rerank_provider_id": provider_config.rerank_provider_id,
                     "provider_status": (
                         provider_policy.status() if provider_policy is not None
                         else {"available": False}
@@ -798,6 +776,7 @@ class WeaveMemoryPlugin(Star):
             webui_security = WebUiSecurity(clock)
             settings_writer = SettingsWriteService(
                 self._load_settings_schema(), writer=self._save_plugin_config,
+                choice_provider=self._setting_choices,
             )
             identity_binding = IdentityBindingService(identity_bindings, clock)
             self._identity_binding = identity_binding
@@ -835,6 +814,59 @@ class WeaveMemoryPlugin(Star):
         if not self._ready or self._commands is None:
             raise ServiceClosed("memory engine is not ready")
         return self._commands
+
+    def _setting_choices(self, key: str) -> list[dict[str, object]] | None:
+        """Expose AstrBot-configured embedding/rerank providers to the settings UI."""
+        if key not in ("embedding_provider_id", "rerank_provider_id"):
+            return None
+        getter_name = (
+            "get_all_embedding_providers"
+            if key == "embedding_provider_id"
+            else "get_all_rerank_providers"
+        )
+        getter = getattr(self.context, getter_name, None)
+        if not callable(getter):
+            return None
+        try:
+            providers = getter() or []
+        except Exception:  # noqa: BLE001 - host API variance
+            return None
+        choices: list[dict[str, object]] = []
+        seen: set[str] = set()
+        for provider in providers:
+            config = getattr(provider, "provider_config", None)
+            config = config if isinstance(config, dict) else {}
+            provider_id = config.get("id") or getattr(provider, "provider_id", "")
+            if not isinstance(provider_id, str) or not provider_id.strip():
+                continue
+            provider_id = provider_id.strip()
+            if provider_id in seen:
+                continue
+            seen.add(provider_id)
+            model = (
+                config.get("embedding_model")
+                or config.get("model")
+                or config.get("rerank_model")
+                or ""
+            )
+            if not model:
+                get_model = getattr(provider, "get_model", None)
+                if callable(get_model):
+                    try:
+                        model = get_model()
+                    except Exception:  # noqa: BLE001 - metadata only
+                        model = ""
+            model_text = str(model or "").strip() or "模型未知"
+            choices.append({
+                "value": provider_id,
+                "label": f"{provider_id}（{model_text}）",
+            })
+        empty_label = (
+            "自动（使用第一个可用的嵌入模型）"
+            if key == "embedding_provider_id"
+            else "不使用重排"
+        )
+        return [{"value": "", "label": empty_label}, *choices]
 
     def _settings_snapshot(self) -> dict[str, object]:
         config = self._config
