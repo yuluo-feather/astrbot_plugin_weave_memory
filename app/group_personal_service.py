@@ -1,4 +1,4 @@
-"""V2.4 Group personal consent, policy epochs and sensitivity rules.
+"""Group personal consent, policy epochs and sensitivity rules.
 
 Group-level state lives in ``group_personal_policies`` (enabled + epoch); member
 consent stays in the append-only ``memory_consents`` ledger with the member as
@@ -163,7 +163,7 @@ class GroupPersonalService:
 
 
 # Conservative group-surface exclusions. These are deliberately separate from
-# V1.5 extraction's configurable sensitive allow-list: Group personal never
+# The extraction pipeline's configurable sensitive allow-list: Group personal never
 # inherits an extraction whitelist.
 _SENSITIVE_GROUP_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("credential", re.compile(r"(?i)(?:密码|口令|令牌|密钥|password|passwd|secret|token|api[\s_-]?key)\s*[:=：]?\s*\S+")),

@@ -1,4 +1,4 @@
-"""V2.1 writable Settings: validated, allow-listed, never secrets.
+"""Writable Settings: validated, allow-listed, never secrets.
 
 The host gives a plugin its ``AstrBotConfig`` object; ``save_config()`` persists
 to disk but does not hot-reload the plugin. Values are therefore written and

@@ -1,4 +1,4 @@
-"""SQLite implementation of the V1.5 extraction job store (schema v6)."""
+"""SQLite implementation of the extraction job store (schema v6)."""
 
 from __future__ import annotations
 

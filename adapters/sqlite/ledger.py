@@ -1,4 +1,4 @@
-"""Independent append-only intent ledger (V1.8, ADR-0018).
+"""Independent append-only intent ledger (ADR-0018).
 
 The ledger lives in its own SQLite file so a main-database backup never carries
 it. ``intent`` is written and fsynced before the main mutation; ``committed`` is
@@ -158,8 +158,9 @@ class SQLiteLedger:
                             self._conn().execute("ROLLBACK")
                         raise StorageError("could not initialize ledger metadata") from exc
             elif "ledger_format_version" not in meta:
-                # V1.8 ledgers become format 2 on first V2 open. Existing event
-                # semantics are unchanged; only the registry version advances.
+                # Ledgers without a format version become format 2 on first
+                # open. Existing event semantics are unchanged; only the registry
+                # version advances.
                 with self._lock:
                     self._conn().execute("BEGIN IMMEDIATE")
                     try:

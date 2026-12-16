@@ -1,10 +1,11 @@
 """AstrBot management + WebUI API adapter.
 
-Read-only endpoints keep the V1.6 contract. V2.1 adds a fail-closed write
-surface for GROUP scope only (ADR-0031): a Dashboard-login username, an explicit
-``api_admin_usernames`` whitelist, a short-lived CSRF token in the JSON body and,
-for dangerous operations, a one-time nonce. V2.4 adds the personal console for
-the platform member bound to this Dashboard account (ADR-0032).
+Read-only endpoints share the management contract. The writable console adds a
+fail-closed write surface for GROUP scope only (ADR-0031): a Dashboard-login
+username, an explicit ``api_admin_usernames`` whitelist, a short-lived CSRF token
+in the JSON body and, for dangerous operations, a one-time nonce. A separate
+personal console serves the platform member bound to this Dashboard account
+(ADR-0032).
 """
 
 from __future__ import annotations
@@ -483,7 +484,7 @@ class AstrBotManagementApi:
             return self._settings_writer.describe()
         return await self._run(operation)
 
-    # ---- GROUP writes (V2.1) ----
+    # ---- GROUP writes ----
 
     async def h_create_memory(self) -> object:
         async def operation(username: str) -> object:
@@ -670,7 +671,7 @@ class AstrBotManagementApi:
             return self._service.reindex()
         return await self._run_admin(operation)
 
-    # ---- V2.4 identity binding ----
+    # ---- identity binding ----
 
     async def h_binding_status(self) -> object:
         def operation(username: str) -> object:
@@ -702,7 +703,7 @@ class AstrBotManagementApi:
             return {"bound": False}
         return await self._run_user(operation)
 
-    # ---- V2.4 personal console ----
+    # ---- personal console ----
 
     async def h_personal_memories(self) -> object:
         def operation(username: str) -> object:

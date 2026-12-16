@@ -1,4 +1,4 @@
-"""V1.8 ledger-first deletion and backup/restore acceptance tests."""
+"""Ledger-first deletion and backup/restore acceptance tests."""
 
 from __future__ import annotations
 

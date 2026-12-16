@@ -1,4 +1,4 @@
-"""V1.1 Group shared write/read use cases."""
+"""Group shared write/read use cases."""
 
 from __future__ import annotations
 
@@ -176,7 +176,7 @@ class GroupMemoryService:
             scope_id=scope.id, subject_id=scope.identity.subject_id,
         )) >= self._max_active
 
-    # ---- V2.1 writable console (GROUP scope only, ADR-0031) ----
+    # ---- Writable console (GROUP scope only, ADR-0031) ----
 
     def _require_writable(self, scope: Scope, decision: AdminDecision) -> None:
         self._require_group(scope)

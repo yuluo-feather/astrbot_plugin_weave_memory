@@ -1,4 +1,4 @@
-"""Sensitive-content and audit wrapper for rerank calls (V2.0 §3.4)."""
+"""Sensitive-content and audit wrapper for rerank calls."""
 
 from __future__ import annotations
 

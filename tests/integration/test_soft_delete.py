@@ -1,4 +1,4 @@
-"""V2.0 soft-delete state machine, retention and ledger replay."""
+"""Soft-delete state machine, retention and ledger replay."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta

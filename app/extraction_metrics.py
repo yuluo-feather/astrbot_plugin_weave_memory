@@ -1,4 +1,4 @@
-"""Pure V1.5 extraction quality metrics (protocol: extraction_evaluation_protocol_v1)."""
+"""Pure extraction quality metrics (protocol: extraction_evaluation_protocol_v1)."""
 
 from __future__ import annotations
 

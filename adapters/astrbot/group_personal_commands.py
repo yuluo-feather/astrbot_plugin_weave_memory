@@ -1,4 +1,4 @@
-"""V2.4 group-personal consent command adapter."""
+"""Group-personal consent command adapter."""
 
 from typing import Any
 

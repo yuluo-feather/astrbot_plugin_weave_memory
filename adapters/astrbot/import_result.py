@@ -1,4 +1,4 @@
-"""User-facing summaries for V1.7 import results."""
+"""User-facing summaries for import results."""
 
 from __future__ import annotations
 

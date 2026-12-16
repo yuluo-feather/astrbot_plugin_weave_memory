@@ -1,4 +1,4 @@
--- V2.0 schema v10: soft-delete columns and derived vector-index tables.
+-- schema v10: soft-delete columns and derived vector-index tables.
 -- Derived tables (memory_embeddings/index_jobs/index_state) are rebuildable and
 -- are not part of authoritative backups. provider_call_audit stores no body.
 
@@ -7,7 +7,7 @@ ALTER TABLE memories ADD COLUMN purge_after TEXT;
 ALTER TABLE memories ADD COLUMN archive_reason TEXT
     CHECK (archive_reason IN ('USER_ARCHIVE','CANDIDATE_EXPIRED','LIFECYCLE'));
 
--- Backfill only rows that were already ARCHIVED. V1.8 had no user archive
+-- Backfill only rows that were already ARCHIVED. Earlier schemas had no user archive
 -- command; every production ARCHIVED row came from candidate TTL expiry, so
 -- classify them as CANDIDATE_EXPIRED (not restorable). Never touch ACTIVE rows.
 UPDATE memories

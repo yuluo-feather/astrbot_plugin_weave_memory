@@ -1,4 +1,4 @@
--- V2.1 schema v11: WebUI read/write indexes only (ADR-0019 / ADR-0032).
+-- schema v11: WebUI read/write indexes only (ADR-0019 / ADR-0032).
 -- This migration carries no business semantics; it may be emptied when no
 -- index change is required, but the version row must be registered.
 

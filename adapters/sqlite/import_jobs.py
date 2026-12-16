@@ -1,4 +1,4 @@
-"""SQLite implementation of the V1.7 import job store (schema v8, ADR-0017)."""
+"""SQLite implementation of the import job store (schema v8, ADR-0017)."""
 
 from __future__ import annotations
 

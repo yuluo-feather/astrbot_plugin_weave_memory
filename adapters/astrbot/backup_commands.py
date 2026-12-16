@@ -1,4 +1,4 @@
-"""Instance-level backup/restore command translation (V1.8)."""
+"""Instance-level backup/restore command translation."""
 
 from __future__ import annotations
 

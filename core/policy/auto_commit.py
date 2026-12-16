@@ -1,4 +1,4 @@
-"""V1.9 deterministic direct-write rule (ADR-0030).
+"""Deterministic direct-write rule (ADR-0030).
 
 The model supplies extraction and a confidence value, but only this module
 decides whether a candidate may be written as ACTIVE. Everything here is

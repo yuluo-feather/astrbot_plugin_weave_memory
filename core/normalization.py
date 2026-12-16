@@ -10,7 +10,7 @@ _TERMINAL_PUNCTUATION = ".。!?！？;；:：…．｡"
 
 
 def normalize_content(content: str) -> str:
-    """Apply V0 normalization: NFKC, whitespace folding, casefold, terminal trim.
+    """Apply content normalization: NFKC, whitespace folding, casefold, terminal trim.
 
     The original content is never replaced by this value. This function only
     produces the persisted comparison key. Empty normalized content is invalid

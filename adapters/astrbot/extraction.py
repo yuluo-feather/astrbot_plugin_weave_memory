@@ -1,4 +1,4 @@
-"""AstrBot adapter for V1.5 extraction: provider port, capture, and response parsing."""
+"""AstrBot adapter for extraction: provider port, capture, and response parsing."""
 
 from __future__ import annotations
 

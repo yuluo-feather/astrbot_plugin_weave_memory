@@ -1,4 +1,4 @@
-"""Pre-model sensitive information filter for V1.5 extraction (ADR-0015)."""
+"""Pre-model sensitive information filter for extraction (ADR-0015)."""
 
 from __future__ import annotations
 

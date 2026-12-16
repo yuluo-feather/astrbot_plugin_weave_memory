@@ -1449,8 +1449,8 @@ class SQLiteMemoryStore:
                     ) -> tuple[str, ...]:
         """Atomically tombstone and purge scope memories.
 
-        With ``boundaries`` the deletion is lineage-scoped (V1.8); without it
-        the whole scope is cleared (V1.7 fallback when ledger-first is off).
+        With ``boundaries`` the deletion is lineage-scoped (ADR-0018); without
+        it the whole scope is cleared (fallback when ledger-first is off).
         """
         try:
             with self.db.transaction() as conn:

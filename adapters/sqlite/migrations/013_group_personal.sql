@@ -1,6 +1,6 @@
--- V2.4 schema v13: Group personal policies, sensitivity decisions and the
+-- schema v13: Group personal policies, sensitivity decisions and the
 -- Dashboard username -> platform member binding used by the write console.
--- v12 stays unassigned (V2.3 not scheduled); ADR-0032 records the jump.
+-- v12 is intentionally left unassigned; ADR-0032 records the jump.
 
 CREATE TABLE IF NOT EXISTS group_personal_policies (
     scope_id TEXT PRIMARY KEY REFERENCES memory_scopes(id) ON DELETE CASCADE,

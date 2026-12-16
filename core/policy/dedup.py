@@ -1,4 +1,4 @@
-"""V0 exact-duplicate key and conflict classification."""
+"""Exact-duplicate key and conflict classification."""
 
 from dataclasses import dataclass
 
@@ -23,5 +23,5 @@ def participates_in_unique_key(memory: MemoryEntity) -> bool:
 
 
 def classify_duplicate(existing: MemoryEntity, incoming: MemoryEntity) -> str:
-    """Return EXACT_DUPLICATE or DISTINCT; updates remain explicit in V0."""
+    """Return EXACT_DUPLICATE or DISTINCT; updates remain explicit."""
     return "EXACT_DUPLICATE" if DedupKey.from_memory(existing) == DedupKey.from_memory(incoming) else "DISTINCT"

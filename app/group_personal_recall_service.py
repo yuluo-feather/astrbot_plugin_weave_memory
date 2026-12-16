@@ -1,4 +1,4 @@
-"""V2.4 safe, budgeted composition of shared Personal memories in groups."""
+"""Safe, budgeted composition of shared Personal memories in groups."""
 
 from __future__ import annotations
 

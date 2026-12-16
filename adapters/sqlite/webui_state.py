@@ -1,4 +1,4 @@
-"""SQLite state for V2.4 Group personal policies and the WebUI identity binding.
+"""SQLite state for Group personal policies and the WebUI identity binding.
 
 Policy rows and sensitivity decisions are user-data (backed up with the main
 database). Binding rows only link a Dashboard username to a platform member;

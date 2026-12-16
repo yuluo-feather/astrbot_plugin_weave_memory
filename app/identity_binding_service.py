@@ -1,4 +1,4 @@
-"""V2.4 Dashboard username -> platform member binding via one-time codes.
+"""Dashboard username -> platform member binding via one-time codes.
 
 The host only exposes the Dashboard ``username`` to plugin Web APIs; there is no
 supported way to map it to a platform sender ID. A bound user proves ownership

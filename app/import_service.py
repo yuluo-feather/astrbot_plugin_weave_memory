@@ -1,4 +1,4 @@
-"""V1.7 import pipeline (ADR-0017).
+"""Import pipeline (ADR-0017).
 
 Pure application layer: JSON validation, scope enforcement, idempotency,
 lifecycle hand-off and job bookkeeping. The transport adapters only resolve

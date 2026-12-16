@@ -1,4 +1,4 @@
-"""V1.8 backup and restore (ADR-0018).
+"""Backup and restore (ADR-0018).
 
 Backups are full main-database snapshots with a sidecar manifest. The ledger is
 never included: restore replays ledger events newer than the snapshot watermark
@@ -288,7 +288,7 @@ class BackupService:
                 encoding="utf-8",
             )
             (temp_dir / "README.txt").write_text(
-                "织忆 V1.8 备份\n"
+                "织忆备份\n"
                 f"备份 ID：{backup_id}\n"
                 "main.sqlite3 是主库快照；sidecar.json 记录水位与哈希；"
                 "config.json 为脱敏配置。\n"
