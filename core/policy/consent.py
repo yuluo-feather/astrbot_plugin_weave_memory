@@ -1,4 +1,4 @@
-"""Fail-closed consent policy for the V0 personal-memory boundary."""
+"""Fail-closed consent policy for the personal-memory boundary."""
 
 from ..errors import AuthorizationDenied
 from ..model import ConsentState, MemoryConsent

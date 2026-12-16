@@ -1,4 +1,4 @@
-"""AstrBot event adapter for V2.4 Group personal context injection."""
+"""AstrBot event adapter for Group personal context injection."""
 
 from typing import Any
 

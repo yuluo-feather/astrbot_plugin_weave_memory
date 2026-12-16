@@ -206,7 +206,7 @@ class MemoryStore(Protocol):
 
 
 class BackupPort(Protocol):
-    """Instance-level backup/restore surface (V1.8)."""
+    """Instance-level backup/restore surface (ADR-0018)."""
 
     def create_backup(self) -> dict[str, object]: ...
 
@@ -236,7 +236,7 @@ class LedgerReplayStore(MemoryStore, Protocol):
 
 
 class LedgerStore(Protocol):
-    """Append-only intent ledger kept outside the backup package (V1.8)."""
+    """Append-only intent ledger kept outside the backup package (ADR-0018)."""
 
     def ledger_id(self) -> str: ...
 
@@ -380,7 +380,7 @@ class PlatformAdapter(Protocol):
 
 
 class ManagementRepository(Protocol):
-    """Read-only aggregate queries for the V1.6 management API (ADR-0016)."""
+    """Read-only aggregate queries for the management API (ADR-0016)."""
 
     def overview_counts(self) -> dict[str, object]: ...
 
@@ -392,7 +392,7 @@ class ManagementRepository(Protocol):
 
 
 class LlmExtractor(Protocol):
-    """V1.5 structured extraction port (ADR-0015).
+    """Structured extraction port (ADR-0015).
 
     Implementations live in adapters; core never calls a provider directly.
     """
@@ -484,7 +484,7 @@ class ConsentRepository(Protocol):
 
 
 class GroupPersonalPolicyStore(Protocol):
-    """V2.4 group-level switch and opt-in epoch (ADR-0032)."""
+    """Group-level switch and opt-in epoch (ADR-0032)."""
 
     def get_policy(self, scope_id: str) -> dict[str, object] | None: ...
 
@@ -495,7 +495,7 @@ class GroupPersonalPolicyStore(Protocol):
 
 
 class SensitivityStore(Protocol):
-    """V2.4 per-memory sensitivity decision; never stores the body."""
+    """Per-memory sensitivity decision; never stores the body."""
 
     def get(self, memory_id: str) -> dict[str, object] | None: ...
 

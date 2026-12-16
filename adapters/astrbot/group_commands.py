@@ -1,4 +1,4 @@
-"""AstrBot group command translation for V1.1 Group shared."""
+"""AstrBot group command translation for group shared memory."""
 
 from __future__ import annotations
 

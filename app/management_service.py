@@ -1,4 +1,4 @@
-"""V1.6 read-only management views (ADR-0016).
+"""Read-only management views (ADR-0016).
 
 The service is transport-independent: the AstrBot adapter only resolves the
 dashboard username and request parameters, then calls these methods.
@@ -126,7 +126,7 @@ class ManagementService:
         return scope
 
     def group_scope_for(self, identity: Identity) -> Scope:
-        """Public GROUP-scope resolver used by the V2.1 write surface."""
+        """Public GROUP-scope resolver used by the write surface."""
         if identity.scope_type is not ScopeType.GROUP:
             raise ValidationError("management API only exposes GROUP scope")
         return self._group_scope(

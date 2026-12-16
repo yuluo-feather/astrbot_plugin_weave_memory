@@ -1,4 +1,4 @@
-"""AstrBot command surface for V1.5 extraction consent and candidates."""
+"""AstrBot command surface for extraction consent and candidates."""
 
 from __future__ import annotations
 

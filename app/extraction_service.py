@@ -1,4 +1,4 @@
-"""V1.5 personal extraction pipeline (ADR-0015)."""
+"""Personal extraction pipeline (ADR-0015)."""
 
 from __future__ import annotations
 

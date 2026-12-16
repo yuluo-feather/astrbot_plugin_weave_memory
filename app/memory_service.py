@@ -107,7 +107,7 @@ class MemoryApplicationService:
         operator_id: str, reason: str, tags: Sequence[str],
         source_metadata: Mapping[str, object] | None, now: datetime,
     ) -> tuple[MemoryEntity, WriteReceipt]:
-        """V1.9 M4b: upgrade one near-duplicate ACTIVE row instead of duplicating it."""
+        """Upgrade one near-duplicate ACTIVE row instead of duplicating it."""
         normalized = normalize_content(content)
         existing_tags = list(current.metadata.get("tags", []))
         merged_tags = list(dict.fromkeys((*existing_tags, *tags)))
@@ -231,7 +231,7 @@ class MemoryApplicationService:
 
         The model tool is constrained by its description; the source remains
         AGENT so it is distinguishable from /织忆 保存 and from inferred
-        background extraction (which only produces candidates in V1.5).
+        background extraction.
         """
         if not evidence_ref.strip():
             raise ValidationError("evidence_ref must be non-empty")

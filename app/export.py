@@ -1,4 +1,4 @@
-"""Scope-scoped export serialization (V1.7, ADR-0017).
+"""Scope-scoped export serialization (ADR-0017).
 
 The payload carries the stable idempotency fields the import side requires:
 ``export_id`` and ``source_platform`` at file level, ``source_memory_id`` and

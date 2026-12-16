@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "weave-memory-engine"
 version = "1.0.0.dev1"
-description = "Weave Memory Engine V1.0 personal memory engine development preview"
+description = "Weave Memory Engine — local-first long-term memory plugin for AstrBot (development preview)"
 requires-python = ">=3.12"
 license = { text = "Proprietary - internal project" }
 authors = [{ name = "Weave Memory Engine contributors" }]

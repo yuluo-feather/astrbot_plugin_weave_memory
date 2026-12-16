@@ -1,4 +1,4 @@
-"""V1.1 Group lifecycle use cases: enable/disable/clear/destroy."""
+"""Group lifecycle use cases: enable/disable/clear/destroy."""
 
 from __future__ import annotations
 

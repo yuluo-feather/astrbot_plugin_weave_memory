@@ -1,4 +1,4 @@
-"""V1.5 layered extraction consent gates (ADR-0015)."""
+"""Layered extraction consent gates (ADR-0015)."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ class ExtractionGates:
 
 def _default_granted(scope: Scope, consent: ConsentService,
                      consent_type: "ExtractionConsentType") -> bool:
-    """V1.9: absence of a record means granted; an explicit REVOKED always wins."""
+    """Absence of a record means granted; an explicit REVOKED always wins."""
     current = consent.current(scope, consent_type)
     if current is None:
         return True

@@ -602,7 +602,7 @@ def test_plugin_auto_enroll_grants_once_and_notifies(monkeypatch, tmp_path):
     asyncio.run(plugin.terminate())
 
 
-def test_v13_agent_tool_names_follow_plan_prefix_and_scope(monkeypatch, tmp_path):
+def test_agent_tool_names_follow_weave_prefix_and_scope(monkeypatch, tmp_path):
     import asyncio
 
     plugin, _ = load_plugin(monkeypatch, tmp_path)
@@ -931,7 +931,7 @@ def test_plugin_agent_update_tool_writes_with_plugin_evidence(monkeypatch, tmp_p
     assert metadata["reason"] == "用户要求修改"
     asyncio.run(plugin.terminate())
 
-def test_v13_agent_read_tools_are_personal_scoped_and_revisioned(monkeypatch, tmp_path):
+def test_agent_read_tools_are_personal_scoped_and_revisioned(monkeypatch, tmp_path):
     import asyncio
     import json
 
@@ -992,7 +992,7 @@ def test_v13_agent_read_tools_are_personal_scoped_and_revisioned(monkeypatch, tm
     asyncio.run(plugin.terminate())
 
 
-def test_v13_agent_read_tools_reject_foreign_and_group_scopes(monkeypatch, tmp_path):
+def test_agent_read_tools_reject_foreign_and_group_scopes(monkeypatch, tmp_path):
     import asyncio
 
     plugin, _ = load_plugin(monkeypatch, tmp_path)
@@ -1027,7 +1027,7 @@ def test_v13_agent_read_tools_reject_foreign_and_group_scopes(monkeypatch, tmp_p
     asyncio.run(plugin.terminate())
 
 
-def test_v13_personal_management_commands_status_stats_operations_export(monkeypatch, tmp_path):
+def test_personal_management_commands_status_stats_operations_export(monkeypatch, tmp_path):
     import asyncio
     import json
 

@@ -1,4 +1,4 @@
-"""Single-process serialized write coordinator for V0.4."""
+"""Single-process serialized write coordinator."""
 
 from __future__ import annotations
 
@@ -589,8 +589,8 @@ class WriteCoordinator:
                     scope_id, operation_id=operation_id, operator_type=operator_type,
                     operator_id=operator_id, occurred_at=occurred_at,
                 )
-                # Scope-enabled filtering prevents recall immediately; V0 has no
-                # separate injection cache to invalidate.
+                # Scope-enabled filtering prevents recall immediately; there is
+                # no separate injection cache to invalidate.
                 return OperationReceipt(operation_id, 1 if changed else 0,
                                          self._index_state())
 

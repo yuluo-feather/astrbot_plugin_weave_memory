@@ -1,4 +1,4 @@
-"""V2.1 WebUI write protection: short-lived CSRF tokens and one-time nonces.
+"""WebUI write protection: short-lived CSRF tokens and one-time nonces.
 
 AstrBot 4.29.4 does not provide CSRF tokens or a one-shot confirmation
 primitive to plugin pages (the bridge only forwards Bearer/cookie auth), so the

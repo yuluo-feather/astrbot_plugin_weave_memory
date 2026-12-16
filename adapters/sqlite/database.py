@@ -1,4 +1,4 @@
-"""SQLite connection, schema migrations, and transaction boundary (V0.3)."""
+"""SQLite connection, schema migrations, and transaction boundary."""
 
 from __future__ import annotations
 
@@ -93,9 +93,9 @@ def _apply_script(connection: sqlite3.Connection, script: str) -> None:
 class SQLiteDatabase:
     """Single-owner, single-process SQLite connection.
 
-    The connection is intentionally thread-affine. V0.4's coordinator will be
-    the single write entry point; this adapter does not promise multi-thread or
-    multi-process write coordination.
+    The connection is intentionally thread-affine. All writes are serialized by
+    WriteCoordinator; this adapter does not promise multi-thread or multi-process
+    write coordination.
     """
 
     CURRENT_SCHEMA_VERSION = 13
@@ -336,7 +336,7 @@ class SQLiteDatabase:
                     )
                     version = 11
                 if version < 13:
-                    # v12 stays unassigned until V2.3 is scheduled (ADR-0032).
+                    # v12 is intentionally left unassigned (ADR-0032).
                     migration_v13 = (Path(__file__).parent / "migrations" / "013_group_personal.sql").read_text(encoding="utf-8")
                     _apply_script(conn, migration_v13)
                     conn.execute(
@@ -390,7 +390,7 @@ class SQLiteDatabase:
                                 no_extraction_jobs: bool = False) -> None:
         """Preflight the whole downgrade chain so a refused rollback changes nothing."""
         version = self.schema_version()
-        # V1.8 keeps its lineage columns and allocator; rolling back only removes
+        # Lineage columns and allocator are kept; rolling back only removes
         # the v9 marker and relies on ledger_first_enabled=false at runtime.
         effective_version = 9 if version >= 10 else (8 if version >= 9 else version)
         if version >= 10:
@@ -418,7 +418,7 @@ class SQLiteDatabase:
             if int(self.connection.execute(f"SELECT count(*) FROM {target}").fetchone()[0]):
                 raise StorageError(message)
 
-    def _ensure_v24_empty(self) -> None:
+    def _ensure_v13_empty(self) -> None:
         for table in ("group_personal_policies", "memory_sensitivity",
                       "webui_identity_bindings", "webui_binding_codes"):
             count = int(self.connection.execute(
@@ -428,11 +428,11 @@ class SQLiteDatabase:
                 raise StorageError(f"cannot roll back while {table} contains data")
 
     def rollback_to_v11(self) -> None:
-        """Drop V2.4 tables (v13), leaving the v11 index set in place."""
+        """Drop schema v13 tables, leaving the v11 index set in place."""
         self._ensure_open()
         if self.schema_version() != 13:
             raise StorageError("v13 rollback requires schema version 13")
-        self._ensure_v24_empty()
+        self._ensure_v13_empty()
         with self.transaction() as conn:
             conn.execute("DROP TABLE IF EXISTS memory_sensitivity")
             conn.execute("DROP TABLE IF EXISTS group_personal_policies")
@@ -460,7 +460,7 @@ class SQLiteDatabase:
         # Refuse before mutating anything so a refused rollback changes nothing.
         self._ensure_rollback_guards()
         if version == 13:
-            self._ensure_v24_empty()
+            self._ensure_v13_empty()
             self.rollback_to_v11()
             version = 11
         if version == 11:
@@ -532,16 +532,16 @@ class SQLiteDatabase:
         except StorageError:
             raise
         except sqlite3.Error as exc:
-            raise StorageError("could not roll back V2.0 schema to V1.8") from exc
+            raise StorageError("could not roll back schema v10 to v9") from exc
         finally:
             self.connection.execute("PRAGMA foreign_keys = ON")
 
     def rollback_to_v8(self) -> None:
         """Remove the v9 schema marker while keeping lineage columns.
 
-        SQLite cannot drop NOT NULL columns without rebuilding memories, and
-        V1.8 explicitly keeps the columns and allocator on rollback. The
-        application must also set ``ledger_first_enabled=false``.
+        SQLite cannot drop NOT NULL columns without rebuilding memories, so
+        rollback keeps the columns and allocator. The application must also set
+        ``ledger_first_enabled=false``.
         """
         self._ensure_open()
         if self.schema_version() >= 10:
@@ -550,17 +550,18 @@ class SQLiteDatabase:
             with self.transaction() as conn:
                 conn.execute("DELETE FROM schema_migrations WHERE version=9")
         except sqlite3.Error as exc:
-            raise StorageError("could not roll back V1.8 schema marker") from exc
+            raise StorageError("could not remove schema v9 marker") from exc
 
     def rollback_to_v05(self) -> None:
-        """Roll back the V1.0-only reserved relation table to the V0.5 schema.
+        """Roll back the reserved relation table (schema v4) to schema v3.
 
-        Historical name: ``rollback_v1_to_v05`` reflects "V1.0 -> V0.5"; it must
-        not be confused with schema v10 rollback (``rollback_to_v9``).
+        Historical name: ``rollback_v1_to_v05`` reflects the schema 5 -> 4
+        downgrade; it must not be confused with schema v10 rollback
+        (``rollback_to_v9``).
 
-        Refuse rollback if relations exist; V1.0 deliberately exposes no relation
-        write API, so an empty table is the expected safe downgrade condition.
-        Later schema versions are rolled back first, each with its own guard.
+        Refuse rollback if relations exist; there is no relation write API, so
+        an empty table is the expected safe downgrade condition. Later schema
+        versions are rolled back first, each with its own guard.
         """
         self._ensure_open()
         self._ensure_rollback_guards(
@@ -582,7 +583,7 @@ class SQLiteDatabase:
                     "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
                 ).fetchone()[0])
                 if version != 4:
-                    raise StorageError("V0.5 rollback requires schema version 4")
+                    raise StorageError("reserved-relation rollback requires schema version 4")
                 relation_count = int(conn.execute(
                     "SELECT count(*) FROM memory_relations",
                 ).fetchone()[0])
@@ -591,7 +592,7 @@ class SQLiteDatabase:
                 conn.execute("DROP TABLE memory_relations")
                 conn.execute("DELETE FROM schema_migrations WHERE version=4")
         except sqlite3.Error as exc:
-            raise StorageError("could not roll back V1.0 schema to V0.5") from exc
+            raise StorageError("could not roll back schema v4 to v3") from exc
 
     def rollback_to_v5(self) -> None:
         """Roll v6 back to v5 only when no extraction job remains.
@@ -614,7 +615,7 @@ class SQLiteDatabase:
                     "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
                 ).fetchone()[0])
                 if version != 6:
-                    raise StorageError("V1.5 rollback requires schema version 6")
+                    raise StorageError("schema v6 to v5 rollback requires schema version 6")
                 jobs = int(conn.execute(
                     "SELECT count(*) FROM extraction_jobs",
                 ).fetchone()[0])
@@ -623,7 +624,7 @@ class SQLiteDatabase:
                 conn.execute("DROP TABLE extraction_jobs")
                 conn.execute("DELETE FROM schema_migrations WHERE version=6")
         except sqlite3.Error as exc:
-            raise StorageError("could not roll back V1.5 schema to V1.4") from exc
+            raise StorageError("could not roll back schema v6 to v5") from exc
 
     def rollback_to_v6(self) -> None:
         """Roll v7 back to v6 only when no candidate row depends on the TTL column."""
@@ -639,7 +640,7 @@ class SQLiteDatabase:
                     "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
                 ).fetchone()[0])
                 if version != 7:
-                    raise StorageError("V1.6 rollback requires schema version 7")
+                    raise StorageError("schema v7 to v6 rollback requires schema version 7")
                 candidates = int(conn.execute(
                     "SELECT count(*) FROM memories WHERE status='CANDIDATE'",
                 ).fetchone()[0])
@@ -649,7 +650,7 @@ class SQLiteDatabase:
                 conn.execute("ALTER TABLE memories DROP COLUMN candidate_expires_at")
                 conn.execute("DELETE FROM schema_migrations WHERE version=7")
         except sqlite3.Error as exc:
-            raise StorageError("could not roll back V1.6 schema to V1.5") from exc
+            raise StorageError("could not roll back schema v7 to v6") from exc
 
     def rollback_to_v7(self) -> None:
         """Roll v8 back to v7 only when no import job remains."""
@@ -668,7 +669,7 @@ class SQLiteDatabase:
                     "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
                 ).fetchone()[0])
                 if version != 8:
-                    raise StorageError("V1.7 rollback requires schema version 8")
+                    raise StorageError("schema v8 to v7 rollback requires schema version 8")
                 jobs = int(conn.execute(
                     "SELECT count(*) FROM import_jobs",
                 ).fetchone()[0])
@@ -680,7 +681,7 @@ class SQLiteDatabase:
                 conn.execute("DROP TABLE import_jobs")
                 conn.execute("DELETE FROM schema_migrations WHERE version=8")
         except sqlite3.Error as exc:
-            raise StorageError("could not roll back V1.7 schema to V1.6") from exc
+            raise StorageError("could not roll back schema v8 to v7") from exc
 
     def rollback_preview(self) -> dict[str, object]:
         """Return a read-only report of what a v5→v4 rollback would remove."""
@@ -728,7 +729,7 @@ class SQLiteDatabase:
                     "SELECT count(*) FROM index_jobs WHERE status IN ('PENDING','RUNNING')",
                 ).fetchone()[0])
         except sqlite3.Error as exc:
-            raise StorageError("could not preview V1.1 rollback") from exc
+            raise StorageError("could not preview schema rollback") from exc
         can_rollback = (
             version in (5, 6, 7, 8)
             and not group_scopes and not group_memories and not group_consents
@@ -787,7 +788,7 @@ class SQLiteDatabase:
                     "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
                 ).fetchone()[0])
                 if version != 5:
-                    raise StorageError("V1.0 rollback requires schema version 5")
+                    raise StorageError("schema v5 to v4 rollback requires schema version 5")
                 group_scopes = int(conn.execute(
                     "SELECT count(*) FROM memory_scopes WHERE scope_type='GROUP'",
                 ).fetchone()[0])
@@ -828,7 +829,7 @@ class SQLiteDatabase:
                 conn.execute("ALTER TABLE memory_scopes_v4 RENAME TO memory_scopes")
                 conn.execute("DELETE FROM schema_migrations WHERE version=5")
         except sqlite3.Error as exc:
-            raise StorageError("could not roll back V1.1 schema to V1.0") from exc
+            raise StorageError("could not roll back schema v5 to v4") from exc
         finally:
             self.connection.execute("PRAGMA foreign_keys = ON")
         return None
@@ -853,7 +854,7 @@ class SQLiteDatabase:
             raise StorageError("could not create SQLite backup") from exc
 
     def rollback_to_zero(self) -> None:
-        """Destructively remove the V0 schema; intended for tests/dev rollback only."""
+        """Destructively remove the schema; intended for tests/dev rollback only."""
         try:
             with self.transaction() as conn:
                 conn.execute("DROP TABLE IF EXISTS memory_fts")
@@ -868,7 +869,7 @@ class SQLiteDatabase:
                 ):
                     conn.execute(f"DROP TABLE IF EXISTS {table}")
         except sqlite3.Error as exc:
-            raise StorageError("could not roll back SQLite schema to empty V0 state") from exc
+            raise StorageError("could not roll back SQLite schema to an empty state") from exc
 
     def _checkpoint_truncate(self) -> None:
         row = self.connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()

@@ -1,4 +1,4 @@
-"""V0 startup consistency checks; no background task queue exists in V0."""
+"""Startup consistency checks; no background task queue exists."""
 
 from dataclasses import dataclass
 

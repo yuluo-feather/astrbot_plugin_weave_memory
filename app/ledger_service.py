@@ -1,4 +1,4 @@
-"""Ledger-first intent protocol and pending replay (V1.8, ADR-0018).
+"""Ledger-first intent protocol and pending replay (ADR-0018).
 
 Every destructive action appends an ``intent`` to the independent ledger before
 touching the main database, and a ``committed`` event after the main write

@@ -1,4 +1,4 @@
-"""Platform-independent V0 domain model."""
+"""Platform-independent domain model."""
 
 from __future__ import annotations
 
@@ -21,9 +21,9 @@ def require_aware_utc(value: datetime, field_name: str) -> datetime:
 
 class ScopeType(StrEnum):
     PERSONAL = "PERSONAL"
-    GROUP = "GROUP"       # Reserved; not enabled in V0.
-    PROJECT = "PROJECT"   # Reserved; not enabled in V0.
-    SESSION = "SESSION"   # Reserved; not enabled in V0.
+    GROUP = "GROUP"       # Reserved; not enabled.
+    PROJECT = "PROJECT"   # Reserved; not enabled.
+    SESSION = "SESSION"   # Reserved; not enabled.
 
 
 class SubjectType(StrEnum):
@@ -198,7 +198,7 @@ class Scope:
             raise ValidationError("scope id must be non-empty")
         object.__setattr__(self, "created_at", require_aware_utc(self.created_at, "created_at"))
         if self.identity.scope_type not in {ScopeType.PERSONAL, ScopeType.GROUP}:
-            raise ValidationError("V1.1 only enables PERSONAL and GROUP scopes")
+            raise ValidationError("only PERSONAL and GROUP scopes are enabled")
 
 
 @dataclass(frozen=True, slots=True)
@@ -461,7 +461,7 @@ class ImportJobStatus(StrEnum):
     RUNNING = "RUNNING"
     DONE = "DONE"
     FAILED = "FAILED"
-    # TODO(V2): reserved by CONTRACTS/ADR-0017 and the SQLite CHECK; the
+    # TODO: reserved by CONTRACTS/ADR-0017 and the SQLite CHECK; the
     # importer reports per-entry skips but never sets this job status.
     SKIPPED = "SKIPPED"
 

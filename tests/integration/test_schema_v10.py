@@ -1,4 +1,4 @@
-"""V2.0 schema v10 migration, rollback guards and archive backfill."""
+"""Schema v10 migration, rollback guards and archive backfill."""
 
 from datetime import UTC, datetime
 

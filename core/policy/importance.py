@@ -1,4 +1,4 @@
-"""V1.9 importance decay used only for ordering (ADR-0030)."""
+"""Importance decay used only for ordering (ADR-0030)."""
 
 from __future__ import annotations
 

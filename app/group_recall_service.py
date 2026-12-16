@@ -1,4 +1,4 @@
-"""V1.1 Group recall and fixed-budget group context composition."""
+"""Group recall and fixed-budget group context composition."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Single source of truth for V0 lifecycle transitions."""
+"""Single source of truth for lifecycle transitions."""
 
 from dataclasses import replace
 from datetime import datetime, timedelta

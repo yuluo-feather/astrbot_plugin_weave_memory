@@ -1,4 +1,4 @@
-"""Hybrid FTS + VECTOR retrieval with RRF and optional rerank (Personal V2.0)."""
+"""Hybrid FTS + VECTOR retrieval with RRF and optional rerank."""
 
 from __future__ import annotations
 

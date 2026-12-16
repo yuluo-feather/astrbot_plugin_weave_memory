@@ -16,13 +16,13 @@ class AstrBotIdentityAdapter:
         is_private = getattr(event, "is_private_chat", None)
         get_group_id = getattr(event, "get_group_id", None)
         if not callable(is_private) or not callable(get_group_id):
-            raise AuthorizationDenied("V0 memory is private-message only")
+            raise AuthorizationDenied("memory is private-message only")
         try:
             if not is_private():
-                raise AuthorizationDenied("V0 memory is private-message only")
+                raise AuthorizationDenied("memory is private-message only")
             group_id = get_group_id()
             if group_id is None or str(group_id).strip():
-                raise AuthorizationDenied("V0 memory is private-message only")
+                raise AuthorizationDenied("memory is private-message only")
             platform = event.get_platform_name()
             tenant_id = event.get_platform_id()
             subject_id = event.get_sender_id()
