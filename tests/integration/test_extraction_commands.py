@@ -129,11 +129,10 @@ def test_enable_all_and_status_show_effective_gates(command_stack):
     stack = command_stack
     event = FakeEvent("/织忆 提取 开启 全部")
     text = asyncio.run(stack["commands"].handle_extract(event))
-    assert "已开启：捕获、自动提取、外部模型、保存候选" in text
+    assert "已开启：捕获、自动提取、保存候选" in text
     for consent_type in (
         ExtractionConsentType.CAPTURE,
         ExtractionConsentType.AUTO_EXTRACT,
-        ExtractionConsentType.EXTERNAL_MODEL,
         ExtractionConsentType.STORE_CANDIDATE,
     ):
         assert stack["consent"].is_granted(stack["scope"], consent_type) is True
@@ -143,14 +142,18 @@ def test_enable_all_and_status_show_effective_gates(command_stack):
     assert "缺失条件" not in status
 
 
-def test_disabling_external_model_keeps_auto_extract_consent(command_stack):
+def test_external_model_is_not_a_gate_or_ability(command_stack):
     stack = command_stack
     asyncio.run(stack["commands"].handle_extract(FakeEvent("/织忆 提取 开启 全部")))
-    text = asyncio.run(stack["commands"].handle_extract(FakeEvent("/织忆 提取 关闭 external_model")))
-    assert "外部模型" in text
-    assert stack["consent"].is_granted(stack["scope"], ExtractionConsentType.AUTO_EXTRACT) is True
-    status = asyncio.run(stack["commands"].handle_extract(FakeEvent("/织忆 提取 状态")))
-    assert "当前有效：捕获=开；提取=关；保存候选=关" in status
+    text = asyncio.run(stack["commands"].handle_extract(
+        FakeEvent("/织忆 提取 关闭 external_model"),
+    ))
+    assert "用法：" in text
+    status = asyncio.run(stack["commands"].handle_extract(
+        FakeEvent("/织忆 提取 状态"),
+    ))
+    assert "外部模型" not in status
+    assert "当前有效：捕获=开；提取=开；保存候选=开" in status
 
 
 def test_sensitive_categories_command_sets_and_clears_whitelist(command_stack):

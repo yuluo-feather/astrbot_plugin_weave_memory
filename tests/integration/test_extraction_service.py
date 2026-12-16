@@ -99,7 +99,6 @@ def _grant_all(consent: ConsentService, scope: Scope) -> None:
     for consent_type in (
         ExtractionConsentType.CAPTURE,
         ExtractionConsentType.AUTO_EXTRACT,
-        ExtractionConsentType.EXTERNAL_MODEL,
         ExtractionConsentType.STORE_CANDIDATE,
     ):
         consent.grant(scope, consent_type, operator_id="u1")
@@ -187,22 +186,14 @@ def test_extraction_requires_all_consent_layers(extraction_stack):
     )[ExtractionJobStatus.PENDING.value] == 0
 
 
-def test_missing_external_model_blocks_extract_without_rewriting_consent(extraction_stack):
+def test_legacy_external_model_record_does_not_block_extract(extraction_stack):
     stack = extraction_stack
     consent = stack["consent"]
     scope = stack["scope"]
-    consent.grant(scope, PersonalConsentType.PERSONAL_MEMORY, operator_id="u1")
-    for consent_type in (
-        ExtractionConsentType.CAPTURE,
-        ExtractionConsentType.AUTO_EXTRACT,
-        ExtractionConsentType.STORE_CANDIDATE,
-    ):
-        consent.grant(scope, consent_type, operator_id="u1")
-    consent.revoke(scope, ExtractionConsentType.EXTERNAL_MODEL, operator_id="u1")
-    assert _submit(stack, "我喜欢黑咖啡") is None
-    assert stack["extractor"].calls == []
-    assert consent.is_granted(scope, ExtractionConsentType.AUTO_EXTRACT) is True
-    assert consent.is_granted(scope, ExtractionConsentType.EXTERNAL_MODEL) is False
+    _grant_all(consent, scope)
+    consent.revoke(scope, "extraction_external_model", operator_id="u1")
+    assert _submit(stack, "我喜欢黑咖啡") is not None
+    assert len(stack["extractor"].calls) == 1
 
 
 def test_sensitive_message_is_not_captured_before_model(extraction_stack):
@@ -534,7 +525,7 @@ def test_default_grants_enable_extraction_without_explicit_consents(extraction_s
     assert len(stack["extractor"].calls) == 1
     gates = stack["service"].gates(stack["scope"])
     assert gates.capture_consent and gates.auto_extract_consent
-    assert gates.store_candidate_consent and gates.external_model_consent
+    assert gates.store_candidate_consent
 
 
 def test_explicit_revoke_beats_default_grant(extraction_stack):

@@ -1651,3 +1651,29 @@ def test_terminate_cancels_vector_rebuild_task(monkeypatch, tmp_path):
         assert task.cancelled()
 
     asyncio.run(run())
+
+
+def test_setting_choices_lists_host_providers(monkeypatch, tmp_path):
+    import asyncio
+
+    plugin, _ = load_plugin(monkeypatch, tmp_path)
+
+    class Provider:
+        def __init__(self, provider_id, model):
+            self.provider_config = {"id": provider_id, "embedding_model": model}
+
+    class ChoiceContext:
+        def get_all_embedding_providers(self):
+            return [Provider("emb-a", "bge-m3")]
+
+        def get_all_rerank_providers(self):
+            return [Provider("rr-a", "bge-reranker")]
+
+    plugin.context = ChoiceContext()
+    emb = plugin._setting_choices("embedding_provider_id")
+    assert emb and emb[0]["value"] == ""
+    assert emb[1] == {"value": "emb-a", "label": "emb-a（bge-m3）"}
+    rerank = plugin._setting_choices("rerank_provider_id")
+    assert rerank and rerank[1] == {"value": "rr-a", "label": "rr-a（bge-reranker）"}
+    assert plugin._setting_choices("other_key") is None
+    asyncio.run(plugin.terminate())

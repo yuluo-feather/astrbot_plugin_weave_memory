@@ -20,7 +20,6 @@ class ExtractionGates:
     personal_memory: bool
     capture_consent: bool
     auto_extract_consent: bool
-    external_model_consent: bool
     store_candidate_consent: bool
     sensitive_categories: tuple[str, ...]
 
@@ -35,9 +34,7 @@ class ExtractionGates:
 
     @property
     def can_extract(self) -> bool:
-        # external_model is an effective-condition dependency: without it the
-        # auto_extract consent record stays untouched but extraction must not run.
-        return self.can_capture and self.auto_extract_consent and self.external_model_consent
+        return self.can_capture and self.auto_extract_consent
 
     @property
     def can_store(self) -> bool:
@@ -55,8 +52,6 @@ class ExtractionGates:
             missing.append("extraction_capture")
         if not self.auto_extract_consent:
             missing.append("extraction_auto_extract")
-        if not self.external_model_consent:
-            missing.append("extraction_external_model")
         if not self.store_candidate_consent:
             missing.append("extraction_store_candidate")
         return tuple(missing)
@@ -84,9 +79,6 @@ def resolve_gates(
         ),
         auto_extract_consent=_default_granted(
             scope, consent, ExtractionConsentType.AUTO_EXTRACT,
-        ),
-        external_model_consent=_default_granted(
-            scope, consent, ExtractionConsentType.EXTERNAL_MODEL,
         ),
         store_candidate_consent=_default_granted(
             scope, consent, ExtractionConsentType.STORE_CANDIDATE,

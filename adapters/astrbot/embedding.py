@@ -32,11 +32,10 @@ class AstrBotEmbeddingProvider(EmbeddingProvider):
     id is strict and never falls back to a different model.
     """
 
-    def __init__(self, context: Any, provider_id: str = "", model: str = "",
+    def __init__(self, context: Any, provider_id: str = "",
                  *, batch_size: int = 50) -> None:
         self._context = context
         self._provider_id = provider_id.strip()
-        self._model_override = model.strip()
         self._batch_size = max(1, int(batch_size))
 
     def resolve(self) -> Any | None:
@@ -125,8 +124,8 @@ class AstrBotEmbeddingProvider(EmbeddingProvider):
     def model(self) -> str:
         provider = self.resolve()
         if provider is None:
-            return self._model_override or "unknown"
-        return self._model_override or self._provider_model(provider)
+            return "unknown"
+        return self._provider_model(provider)
 
     @property
     def endpoint(self) -> str:

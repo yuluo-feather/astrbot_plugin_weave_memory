@@ -81,7 +81,6 @@ def _grant_all(consent: ConsentService, scope: Scope) -> None:
     for consent_type in (
         ExtractionConsentType.CAPTURE,
         ExtractionConsentType.AUTO_EXTRACT,
-        ExtractionConsentType.EXTERNAL_MODEL,
         ExtractionConsentType.STORE_CANDIDATE,
     ):
         consent.grant(scope, consent_type, operator_id="u1")

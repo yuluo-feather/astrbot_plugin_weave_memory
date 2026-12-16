@@ -79,7 +79,7 @@
 | 🧨 彻底删除（V2.0） | `/织忆 彻底删除 <记忆ID> 确认` | 二次确认后物理清除正文、索引与关联数据；ACTIVE 会先自动归档 |
 | 🧹 清空 | `/织忆 清空 确认` | 不可恢复地清空个人记忆 |
 | 🔐 关闭 | `/织忆 关闭 确认` | 永久关闭个人记忆空间；停止普通读写/检索/注入，数据保留，当前版本不支持重新开启 |
-| 🧪 提取授权（V1.5/V1.9） | `/织忆 提取 开启 <capture\|auto_extract\|external_model\|store_candidate\|全部>` | 分层授权私聊自动提取；V1.9 起未显式撤销时默认开启，可逐项关闭；`auto_enroll` 不授予任何提取能力 |
+| 🧪 提取授权（V1.5/V1.9） | `/织忆 提取 开启 <capture\|auto_extract\|store_candidate\|全部>` | 分层授权私聊自动提取；V1.9 起未显式撤销时默认开启，可逐项关闭；`auto_enroll` 不授予任何提取能力 |
 | 🧪 提取状态 | `/织忆 提取 状态` | 查看有效授权、缺失条件、提取任务计数与待确认候选数 |
 | 🧪 敏感白名单 | `/织忆 提取 敏感 <类别...>` | 允许进入候选的敏感类别；`清空` 恢复默认不保存 |
 | 📝 候选管理 | `/织忆 候选 列表` / `确认 <ID>` / `拒绝 <ID> [原因]` | 候选不参与检索/注入；确认后转 ACTIVE，拒绝记录原因 |
@@ -207,7 +207,8 @@ Agent 工具：`weave_memory_search/get/list/history` 仅访问当前 Personal S
 
 | 配置项 | 类型 | 默认值 | 说明 |
 |--------|------|--------|------|
-| `embedding_provider_id` | str | `""` | 主 Embedding Provider；留空时自动使用宿主第一个已注册的 embedding provider。 |
+| `embedding_provider_id` | str | `""` | 嵌入模型；AstrBot 模型选择器从已配置的嵌入 Provider 中选择，实际模型由该 Provider 决定；留空时自动使用第一个可用 Provider。 |
+| `rerank_provider_id` | str | `""` | 重排模型；AstrBot 模型选择器从已配置的重排 Provider 中选择；留空表示不重排。 |
 | `auto_enroll` | bool | `true` | Personal 记忆默认登记。默认 opt-out：新用户首次私聊自动登记并告知，可随时撤销。设为 `false` 回到严格 opt-in，用户需发送 `/织忆 授权`。已有授权/撤销记录不会被改写。 |
 | `agent_write_enabled` | bool | `true` | 控制 Agent 记忆写入工具开关。开启后 `weave_memory_remember/update` 可写入；来源记录插件侧 `evidence_ref`（message/session + 内容哈希）与工具 metadata，不冒充宿主 `tool_call_id`。 |
 | `group_admin_ids` | object | `{}` | 群管理员回退配置。键为 `platform\|tenant_id\|group_id`，值为管理员 ID 数组；仅在平台无法解析群主/管理员角色时使用。键必须精确匹配平台、平台实例与群 ID，避免跨群/跨实例复用。 |

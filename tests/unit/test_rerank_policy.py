@@ -58,38 +58,21 @@ def test_sensitive_document_is_not_sent():
     assert audit.records[0].result is ProviderCallResult.SKIPPED
 
 
-def test_external_provider_requires_opt_in():
+def test_configured_remote_provider_runs_without_opt_in():
     audit = FakeAudit()
     provider = FakeProvider(endpoint="https://rerank.example.com/v1")
     guard = GuardedRerank(
         provider, provider_id="remote", audit=audit, clock=FakeClock(),
     )
-    with pytest.raises(IndexNotConfigured):
-        asyncio.run(guard.rerank("q", ("别的内容",), 1))
-    assert provider.calls == 0
-
-    allowed = GuardedRerank(
-        provider, provider_id="remote", audit=audit, clock=FakeClock(),
-        allow_external=True,
-    )
-    assert len(asyncio.run(allowed.rerank("q", ("别的内容",), 1))) == 1
+    assert len(asyncio.run(guard.rerank("q", ("别的内容",), 1))) == 1
+    assert audit.records[0].result is ProviderCallResult.OK
 
 
-def test_external_provider_fails_closed_when_audit_unavailable():
+def test_rerank_fails_closed_when_audit_unavailable():
     provider = FakeProvider(endpoint="https://rerank.example.com/v1")
     guard = GuardedRerank(
         provider, provider_id="remote", audit=FakeAudit(available=False),
-        clock=FakeClock(), allow_external=True,
-    )
-    with pytest.raises(IndexNotConfigured):
-        asyncio.run(guard.rerank("q", ("别的内容",), 1))
-    assert provider.calls == 0
-
-
-def test_unknown_rerank_endpoint_is_treated_as_external():
-    provider = FakeProvider(endpoint="")
-    guard = GuardedRerank(
-        provider, provider_id="unknown", audit=FakeAudit(), clock=FakeClock(),
+        clock=FakeClock(),
     )
     with pytest.raises(IndexNotConfigured):
         asyncio.run(guard.rerank("q", ("别的内容",), 1))

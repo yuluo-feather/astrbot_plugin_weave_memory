@@ -50,31 +50,17 @@ def _float(config: Mapping[str, Any], key: str, default: float,
     return max(minimum, min(maximum, value))
 
 
-def _list(config: Mapping[str, Any], key: str) -> tuple[str, ...]:
-    value = config.get(key, [])
-    if not isinstance(value, list):
-        return ()
-    return tuple(
-        str(item).strip() for item in value
-        if isinstance(item, (str, int, float)) and str(item).strip()
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class ProviderConfig:
     embedding_provider_id: str
-    embedding_model: str
     embedding_batch_size: int
     embedding_cache_mb: int
     embedding_cache_ttl_minutes: int
     embedding_timeout_seconds: int
     embedding_max_text_chars: int
     provider_failure_cooldown_seconds: int
-    external_provider_opt_in: bool
-    external_provider_allowlist: tuple[str, ...]
     provider_call_audit_retention_days: int
     rerank_provider_id: str
-    rerank_model: str
     rerank_timeout_seconds: int
     rerank_max_docs: int
     rerank_max_text_chars: int
@@ -96,7 +82,6 @@ class ProviderConfig:
     def from_mapping(cls, config: Mapping[str, Any]) -> "ProviderConfig":
         return cls(
             embedding_provider_id=_str(config, "embedding_provider_id"),
-            embedding_model=_str(config, "embedding_model"),
             embedding_batch_size=_int(config, "embedding_batch_size", 50, 1, 256),
             embedding_cache_mb=_int(config, "embedding_cache_mb", 100, 1, 1024),
             embedding_cache_ttl_minutes=_int(
@@ -111,17 +96,10 @@ class ProviderConfig:
             provider_failure_cooldown_seconds=_int(
                 config, "provider_failure_cooldown_seconds", 60, 0, 3600,
             ),
-            external_provider_opt_in=_bool(
-                config, "external_provider_opt_in", False,
-            ),
-            external_provider_allowlist=_list(
-                config, "external_provider_allowlist",
-            ),
             provider_call_audit_retention_days=_int(
                 config, "provider_call_audit_retention_days", 90, 1, 3650,
             ),
             rerank_provider_id=_str(config, "rerank_provider_id"),
-            rerank_model=_str(config, "rerank_model"),
             rerank_timeout_seconds=_int(
                 config, "rerank_timeout_seconds", 5, 1, 30,
             ),

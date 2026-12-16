@@ -33,6 +33,8 @@ const restoreModeOptions = [
   { title: "灾难重建：当前库必须为空，按备份新建当前谱系", value: "disaster-rebuild" },
 ];
 
+const PROVIDER_KEYS = new Set(["embedding_provider_id", "rerank_provider_id"]);
+
 const STATUS_LABELS: Record<string, string> = {
   schema_version: "数据库结构版本",
   secure_purge_pending: "等待完成物理擦除",
@@ -141,6 +143,27 @@ function parsed(item: SettingsItem): unknown {
     }
   }
   return raw;
+}
+
+function isProviderKey(key: string): boolean {
+  return PROVIDER_KEYS.has(key);
+}
+
+function optionsFor(item: SettingsItem): { value: string; label: string }[] {
+  const options = (item.options ?? []).map((option) => ({
+    value: String(option.value), label: option.label,
+  }));
+  const value = display(item);
+  if (
+    value !== undefined && value !== null && value !== ""
+    && !options.some((option) => option.value === String(value))
+  ) {
+    options.push({
+      value: String(value),
+      label: `${String(value)}（当前配置，未在宿主中找到）`,
+    });
+  }
+  return options;
 }
 
 function labelFor(key: string): string {
@@ -360,6 +383,18 @@ onMounted(load);
                         density="compact"
                         hide-details
                         color="primary"
+                        :disabled="!canWrite"
+                        @update:model-value="edit(item, $event)"
+                      />
+                      <v-combobox
+                        v-else-if="isProviderKey(item.key)"
+                        :model-value="String(display(item) ?? '')"
+                        :items="optionsFor(item)"
+                        item-title="label"
+                        item-value="value"
+                        density="compact"
+                        variant="outlined"
+                        hide-details
                         :disabled="!canWrite"
                         @update:model-value="edit(item, $event)"
                       />
