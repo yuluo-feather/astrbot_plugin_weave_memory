@@ -154,3 +154,15 @@ def test_audit_write_failure_discards_result_and_cools_down():
     with pytest.raises(IndexNotConfigured):
         asyncio.run(policy.embed_query("hello", scope_type="PERSONAL", scope_id="s"))
     assert provider.calls == 1
+
+
+def test_provider_not_ready_reports_unavailable():
+    provider = FakeProvider()
+    provider.ready = False
+    audit = FakeAudit()
+    policy = _policy(provider, audit)
+    assert policy.available is False
+    assert policy.status()["available"] is False
+    with pytest.raises(IndexNotConfigured):
+        asyncio.run(policy.embed_query("hello", scope_type="PERSONAL", scope_id="s"))
+    assert provider.calls == 0

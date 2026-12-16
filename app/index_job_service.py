@@ -13,6 +13,7 @@ from ..core.errors import (
 )
 from ..core.model import (
     IndexJob,
+    IndexJobStatus,
     IndexOperation,
     MemoryStatus,
 )
@@ -53,8 +54,21 @@ class IndexJobService:
         self._enabled = enabled
 
     @property
+    def provider_available(self) -> bool:
+        provider = self._provider
+        if provider is None:
+            return False
+        available = getattr(provider, "available", None)
+        if isinstance(available, bool):
+            return available
+        ready = getattr(provider, "ready", None)
+        if isinstance(ready, bool):
+            return ready
+        return True
+
+    @property
     def enabled(self) -> bool:
-        return self._enabled and self._provider is not None
+        return self._enabled and self.provider_available
 
     def backlog(self) -> dict[str, int]:
         return self._jobs.count_by_status()
@@ -78,10 +92,16 @@ class IndexJobService:
                 job.id, error_code=code, max_attempts=self._max_attempts, at=now,
             ),
         )
-        logger.warning(
-            "index job failed: id=%s operation=%s status=%s code=%s",
-            job.id, job.operation.value, status.value, code,
-        )
+        if status is IndexJobStatus.FAILED:
+            logger.warning(
+                "index job failed: id=%s operation=%s status=%s code=%s",
+                job.id, job.operation.value, status.value, code,
+            )
+        else:
+            logger.debug(
+                "index job retry scheduled: id=%s operation=%s status=%s code=%s",
+                job.id, job.operation.value, status.value, code,
+            )
 
     async def _process_upsert(self, job: IndexJob) -> None:
         memory = await self._coordinator.run_serialized(
