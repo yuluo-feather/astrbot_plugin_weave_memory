@@ -1,9 +1,11 @@
 """V2.4 Group personal consent, policy epochs and sensitivity rules.
 
 Group-level state lives in ``group_personal_policies`` (enabled + epoch); member
-opt-ins stay in the append-only ``memory_consents`` ledger with the member as
-subject and the policy epoch in metadata. Re-enabling a group bumps the epoch,
-so earlier opt-ins never come back silently (ADR-0032).
+consent stays in the append-only ``memory_consents`` ledger with the member as
+subject. By default members participate once the group is enabled and may opt
+out at any time; deployments that need explicit per-member opt-in can enable
+``member_opt_in_required`` (metadata records the policy epoch, and re-enabling a
+group bumps the epoch so earlier opt-ins never come back silently; ADR-0032).
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ..core.errors import AuthorizationDenied
-from ..core.model import Identity, Scope, ScopeType
+from ..core.model import ConsentState, Identity, Scope, ScopeType
 from ..core.ports import GroupPersonalPolicyStore
 from .consent_service import ConsentService, PersonalConsentType
 from .scope_service import GroupScopeService, PersonalScopeService
@@ -40,12 +42,18 @@ class GroupPersonalService:
         policies: GroupPersonalPolicyStore,
         *,
         global_enabled: Callable[[], bool] = lambda: True,
+        member_opt_in_required: Callable[[], bool] = lambda: False,
     ) -> None:
         self._group_scopes = group_scopes
         self._personal_scopes = personal_scopes
         self._consent = consent
         self._policies = policies
         self._global_enabled = global_enabled
+        self._member_opt_in_required = member_opt_in_required
+
+    @property
+    def member_opt_in_required(self) -> bool:
+        return bool(self._member_opt_in_required())
 
     def set_group_enabled(
         self, identity: Identity, *, operator_id: str, decision: Any,
@@ -105,7 +113,7 @@ class GroupPersonalService:
         policy = self._policies.get_policy(scope.id)
         return bool(policy is not None and policy["enabled"])
 
-    def user_opted_in(self, group_identity: Identity, personal_identity: Identity) -> bool:
+    def member_allowed(self, group_identity: Identity, personal_identity: Identity) -> bool:
         group_scope = self._group_scopes.find(group_identity)
         personal_scope = self._personal_scopes.find(personal_identity)
         if group_scope is None or personal_scope is None:
@@ -121,10 +129,10 @@ class GroupPersonalService:
             group_scope, group_personal_consent_type(group_identity),
             subject_id=personal_identity.subject_id,
         )
-        if consent is None or not self._consent.is_granted(
-            group_scope, group_personal_consent_type(group_identity),
-            subject_id=personal_identity.subject_id,
-        ):
+        if not self.member_opt_in_required:
+            # Default mode: group enable covers members; explicit revocation wins.
+            return consent is None or consent.state is not ConsentState.REVOKED
+        if consent is None or consent.state is not ConsentState.GRANTED:
             return False
         return int(consent.metadata.get("epoch", -1)) == int(policy["epoch"])
 
@@ -133,15 +141,16 @@ class GroupPersonalService:
     ) -> Scope | None:
         if not self.group_enabled(group_identity):
             return None
-        if not self.user_opted_in(group_identity, personal_identity):
+        if not self.member_allowed(group_identity, personal_identity):
             return None
         return self._personal_scopes.find(personal_identity)
 
     def status(self, group_identity: Identity, personal_identity: Identity) -> dict[str, bool]:
         return {
             "group_enabled": self.group_enabled(group_identity),
-            "user_opted_in": self.user_opted_in(group_identity, personal_identity),
+            "member_allowed": self.member_allowed(group_identity, personal_identity),
             "personal_memory_enabled": self._personal_memory_enabled(personal_identity),
+            "member_opt_in_required": self.member_opt_in_required,
         }
 
     def _personal_memory_enabled(self, identity: Identity) -> bool:

@@ -115,6 +115,8 @@ class FakeService:
 
 
 class FakeGroupPersonal:
+    member_opt_in_required = False
+
     def group_enabled(self, identity):
         return identity.scope_external_id == "g-enabled"
 
@@ -360,7 +362,7 @@ def test_group_personal_status_only_exposes_group_switch():
     result = asyncio.run(api.h_group_personal_status())
     assert result["status"] == "ok"
     assert result["data"]["group_enabled"] is True
-    assert result["data"]["member_opt_in_required"] is True
+    assert result["data"]["member_opt_in_required"] is False
     assert "user_opted_in" not in result["data"]
 
     api, _ = make_api(

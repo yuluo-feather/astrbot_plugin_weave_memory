@@ -629,6 +629,9 @@ class WeaveMemoryPlugin(Star):
                 global_enabled=lambda: self._config_bool(
                     "group_personal_enabled", True,
                 ),
+                member_opt_in_required=lambda: self._config_bool(
+                    "group_personal_member_opt_in_required", False,
+                ),
             )
             self._group_personal_commands = AstrBotGroupPersonalCommands(
                 group_personal, group_scopes,

@@ -94,9 +94,9 @@ def stack(tmp_path):
     consent = ConsentService(SQLiteConsentStore(db), coordinator, clock, ids)
     group_scopes = GroupScopeService(store, Admins(), coordinator, SystemClock())
     personal_scopes = PersonalScopeService(store, coordinator, SystemClock())
+    policies = SQLiteGroupPersonalPolicyStore(db, clock)
     group_personal = GroupPersonalService(
-        group_scopes, personal_scopes, consent,
-        SQLiteGroupPersonalPolicyStore(db, clock),
+        group_scopes, personal_scopes, consent, policies,
     )
     lifecycle = LifecycleService(coordinator, store, consent)
     group_lifecycle = GroupLifecycleService(
@@ -110,40 +110,93 @@ def stack(tmp_path):
     db.close()
 
 
-def test_group_personal_requires_both_group_admin_switch_and_member_opt_in(stack):
+def strict_service(stack):
+    return GroupPersonalService(
+        stack["group_scopes"], stack["personal_scopes"], stack["consent"],
+        stack["policies"], member_opt_in_required=lambda: True,
+    )
+
+
+def test_group_personal_default_mode_allows_members_with_opt_out(stack):
     group = group_identity()
     user = personal_identity()
     decision = stack["group_scopes"].admin_decision(group, "admin")
-    stack["group_personal"].set_group_enabled(group, operator_id="admin", decision=decision, enabled=True)
+    service = stack["group_personal"]
+    service.set_group_enabled(group, operator_id="admin", decision=decision, enabled=True)
     personal_scope = stack["personal_scopes"].resolve(user)
     stack["consent"].grant(personal_scope, PersonalConsentType.PERSONAL_MEMORY, operator_id="u-1")
-    assert stack["group_personal"].eligible_personal_scope(group, user) is None
 
-    stack["group_personal"].set_user_opt_in(group, user, operator_id="u-1", enabled=True)
-    assert stack["group_personal"].eligible_personal_scope(group, user).id == personal_scope.id
+    assert service.member_allowed(group, user)
+    assert service.eligible_personal_scope(group, user).id == personal_scope.id
 
-    stack["group_personal"].set_group_enabled(group, operator_id="admin", decision=decision, enabled=False)
-    assert stack["group_personal"].eligible_personal_scope(group, user) is None
+    service.set_user_opt_in(group, user, operator_id="u-1", enabled=False)
+    assert not service.member_allowed(group, user)
+    assert service.eligible_personal_scope(group, user) is None
+
+    # Revocation is group-specific and can be undone with explicit opt-in.
+    group_b = group_identity("g-b")
+    service.set_group_enabled(
+        group_b, operator_id="admin",
+        decision=stack["group_scopes"].admin_decision(group_b, "admin"), enabled=True,
+    )
+    assert service.member_allowed(group_b, user)
+    service.set_user_opt_in(group, user, operator_id="u-1", enabled=True)
+    assert service.member_allowed(group, user)
+
+
+def test_member_revocation_persists_across_group_reenable_in_default_mode(stack):
+    group = group_identity()
+    user = personal_identity()
+    decision = stack["group_scopes"].admin_decision(group, "admin")
+    service = stack["group_personal"]
+    service.set_group_enabled(group, operator_id="admin", decision=decision, enabled=True)
+    personal_scope = stack["personal_scopes"].resolve(user)
+    stack["consent"].grant(personal_scope, PersonalConsentType.PERSONAL_MEMORY, operator_id="u-1")
+    service.set_user_opt_in(group, user, operator_id="u-1", enabled=False)
+
+    service.set_group_enabled(group, operator_id="admin", decision=decision, enabled=False)
+    service.set_group_enabled(group, operator_id="admin", decision=decision, enabled=True)
+    assert service.member_allowed(group, user) is False
+    assert service.eligible_personal_scope(group, user) is None
+
+
+def test_strict_mode_requires_both_group_admin_switch_and_member_opt_in(stack):
+    group = group_identity()
+    user = personal_identity()
+    service = strict_service(stack)
+    decision = stack["group_scopes"].admin_decision(group, "admin")
+    service.set_group_enabled(group, operator_id="admin", decision=decision, enabled=True)
+    personal_scope = stack["personal_scopes"].resolve(user)
+    stack["consent"].grant(personal_scope, PersonalConsentType.PERSONAL_MEMORY, operator_id="u-1")
+    assert service.eligible_personal_scope(group, user) is None
+    assert service.member_opt_in_required is True
+
+    service.set_user_opt_in(group, user, operator_id="u-1", enabled=True)
+    assert service.eligible_personal_scope(group, user).id == personal_scope.id
+
+    service.set_group_enabled(group, operator_id="admin", decision=decision, enabled=False)
+    assert service.eligible_personal_scope(group, user) is None
 
 
 def test_member_cannot_enable_group_personal_and_opt_in_is_group_specific(stack):
+    service = strict_service(stack)
     group_a = group_identity("g-a")
     group_b = group_identity("g-b")
     member_decision = stack["group_scopes"].admin_decision(group_a, "member")
     with pytest.raises(AuthorizationDenied):
-        stack["group_personal"].set_group_enabled(
+        service.set_group_enabled(
             group_a, operator_id="member", decision=member_decision, enabled=True,
         )
 
     admin_decision = stack["group_scopes"].admin_decision(group_a, "admin")
-    stack["group_personal"].set_group_enabled(group_a, operator_id="admin", decision=admin_decision, enabled=True)
-    stack["group_personal"].set_group_enabled(group_b, operator_id="admin", decision=stack["group_scopes"].admin_decision(group_b, "admin"), enabled=True)
+    service.set_group_enabled(group_a, operator_id="admin", decision=admin_decision, enabled=True)
+    service.set_group_enabled(group_b, operator_id="admin", decision=stack["group_scopes"].admin_decision(group_b, "admin"), enabled=True)
     user = personal_identity()
     personal_scope = stack["personal_scopes"].resolve(user)
     stack["consent"].grant(personal_scope, PersonalConsentType.PERSONAL_MEMORY, operator_id="u-1")
-    stack["group_personal"].set_user_opt_in(group_a, user, operator_id="u-1", enabled=True)
-    assert stack["group_personal"].user_opted_in(group_a, user)
-    assert not stack["group_personal"].user_opted_in(group_b, user)
+    service.set_user_opt_in(group_a, user, operator_id="u-1", enabled=True)
+    assert service.member_allowed(group_a, user)
+    assert not service.member_allowed(group_b, user)
     assert group_personal_consent_type(group_a) == group_personal_consent_type(group_b)
     assert stack["group_scopes"].find(group_a).id != stack["group_scopes"].find(group_b).id
 
@@ -157,7 +210,7 @@ def test_personal_opt_out_blocks_group_personal_even_if_group_opt_in_remains(sta
     stack["consent"].grant(scope, PersonalConsentType.PERSONAL_MEMORY, operator_id="u-1")
     stack["group_personal"].set_user_opt_in(group, user, operator_id="u-1", enabled=True)
     stack["consent"].revoke(scope, PersonalConsentType.PERSONAL_MEMORY, operator_id="u-1")
-    assert not stack["group_personal"].user_opted_in(group, user)
+    assert not stack["group_personal"].member_allowed(group, user)
 
 
 def test_group_personal_composer_filters_sensitive_memory(stack):
@@ -190,20 +243,21 @@ def test_user_cannot_opt_in_when_personal_memory_not_authorized(stack):
 def test_member_opt_in_is_ledgered_by_group_scope_and_removed_on_group_destroy(stack):
     group = group_identity()
     user = personal_identity()
+    service = strict_service(stack)
     decision = stack["group_scopes"].admin_decision(group, "admin")
-    stack["group_personal"].set_group_enabled(
+    service.set_group_enabled(
         group, operator_id="admin", decision=decision, enabled=True,
     )
     personal_scope = stack["personal_scopes"].resolve(user)
     stack["consent"].grant(personal_scope, PersonalConsentType.PERSONAL_MEMORY, operator_id="u-1")
-    stack["group_personal"].set_user_opt_in(group, user, operator_id="u-1", enabled=True)
+    service.set_user_opt_in(group, user, operator_id="u-1", enabled=True)
     group_scope = stack["group_scopes"].find(group)
     key = (group_scope.id, "u-1", group_personal_consent_type(group))
     assert key in stack["ledger"].latest_consent_states()
 
     # The group scope is still disabled (the Group shared switch is independent).
-    assert stack["group_personal"].user_opted_in(group, user)
-    stack["group_personal"].set_group_enabled(
+    assert service.member_allowed(group, user)
+    service.set_group_enabled(
         group, operator_id="admin", decision=decision, enabled=False,
     )
     receipt = asyncio.run(stack["group_lifecycle"].destroy(
@@ -211,13 +265,12 @@ def test_member_opt_in_is_ledgered_by_group_scope_and_removed_on_group_destroy(s
     ))
     assert receipt.affected_count == 0
     assert stack["group_scopes"].find(group) is None
-    assert not stack["group_personal"].user_opted_in(group, user)
+    assert not service.member_allowed(group, user)
     # Recreating the same external group cannot resurrect the previous opt-in.
-    new_decision = decision
-    stack["group_personal"].set_group_enabled(
-        group, operator_id="admin", decision=new_decision, enabled=True,
+    service.set_group_enabled(
+        group, operator_id="admin", decision=decision, enabled=True,
     )
-    assert not stack["group_personal"].user_opted_in(group, user)
+    assert not service.member_allowed(group, user)
 
 
 def test_member_subject_exception_is_limited_to_group_personal_consent(stack):
