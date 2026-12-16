@@ -151,10 +151,14 @@ onMounted(load);
               density="compact"
             >
               本群 Group personal：{{ groupState?.group_enabled ? "已开启" : "已关闭" }}
+              <template v-if="groupState?.group_enabled">
+                · {{ groupState?.member_opt_in_required ? "成员需逐个授权" : "成员默认参与，可撤销" }}
+              </template>
             </v-alert>
             <p class="text-caption text-medium-emphasis mt-3">
-              群管理员在群内发送 <code>/织忆 群个人 开启</code> 或 <code>关闭</code>；
-              成员本人发送 <code>/织忆 群个人 授权</code> 才会生效。
+              群管理员在群内发送 <code>/织忆 群个人 开启</code> 或 <code>关闭</code>。
+              默认成员随群开关生效，可发送 <code>/织忆 群个人 撤销</code> 退出；
+              若设置中开启「群内个人记忆需成员逐个授权」，则成员还需发送 <code>/织忆 群个人 授权</code> 才会生效。
               控制台不代替成员授权，也不展示逐人名单。
             </p>
           </v-card-text>

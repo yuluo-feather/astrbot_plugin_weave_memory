@@ -35,6 +35,7 @@ IMPORTANT_KEYS: frozenset[str] = frozenset({
     "recall_diagnostics_retention_days",
     "webui_enabled",
     "group_personal_enabled",
+    "group_personal_member_opt_in_required",
 })
 
 # Keys that must never be written through the WebUI even if named in a request.
@@ -48,6 +49,7 @@ SECRET_KEYS: frozenset[str] = frozenset({
 HOT_APPLY_KEYS: frozenset[str] = frozenset({
     "webui_enabled",
     "group_personal_enabled",
+    "group_personal_member_opt_in_required",
 })
 
 

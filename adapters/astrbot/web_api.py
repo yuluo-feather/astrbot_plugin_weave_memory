@@ -443,7 +443,12 @@ class AstrBotManagementApi:
             identity = self._group_identity(*self._group_args())
             return {
                 "group_enabled": self._group_personal_service.group_enabled(identity),
-                "member_opt_in_required": True,
+                "member_opt_in_required": bool(
+                    getattr(
+                        self._group_personal_service,
+                        "member_opt_in_required", False,
+                    ),
+                ),
                 "member_opt_in_visibility": "not_available_to_dashboard_identity",
             }
         return await self._run(operation)

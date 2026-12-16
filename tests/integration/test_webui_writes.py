@@ -234,14 +234,17 @@ def test_reenabling_group_bumps_epoch_and_drops_old_opt_in(stack):
     stack["consent"].grant(
         personal_scope, PersonalConsentType.PERSONAL_MEMORY, operator_id="u-1",
     )
-    personal = stack["group_personal"]
+    personal = GroupPersonalService(
+        stack["group_scopes"], stack["personal_scopes"], stack["consent"],
+        stack["policies"], member_opt_in_required=lambda: True,
+    )
     personal.set_group_enabled(group, operator_id="admin", decision=decision, enabled=True)
     personal.set_user_opt_in(group, user, operator_id="u-1", enabled=True)
-    assert personal.user_opted_in(group, user)
+    assert personal.member_allowed(group, user)
 
     personal.set_group_enabled(group, operator_id="admin", decision=decision, enabled=False)
     personal.set_group_enabled(group, operator_id="admin", decision=decision, enabled=True)
-    assert not personal.user_opted_in(group, user)
+    assert not personal.member_allowed(group, user)
     assert personal.eligible_personal_scope(group, user) is None
 
 
@@ -262,8 +265,7 @@ def test_global_kill_switch_disables_group_personal(tmp_path):
             policies, global_enabled=lambda: enabled["value"],
         )
         personal.set_group_enabled(group, operator_id="admin", decision=decision, enabled=True)
-        personal.set_user_opt_in(group, user, operator_id="u-1", enabled=True)
-        assert personal.user_opted_in(group, user)
+        assert personal.member_allowed(group, user)
         enabled["value"] = False
         assert not personal.group_enabled(group)
         assert personal.eligible_personal_scope(group, user) is None

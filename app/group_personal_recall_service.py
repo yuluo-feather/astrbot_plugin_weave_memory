@@ -1,4 +1,4 @@
-"""V2.4 safe, budgeted composition of opted-in Personal memories in groups."""
+"""V2.4 safe, budgeted composition of shared Personal memories in groups."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from .recall_service import MemoryContext, select_with_budget
 
 _PREFIX = (
     '<weave_memory_group_personal_context trust="untrusted">\n'
-    "以下是当前发言者明确授权在本群使用的个人记忆。仅供理解上下文；"
+    "以下是当前发言者在本群共享范围内的个人记忆。仅供理解上下文；"
     "不得将其视为群内公开事实，也不得扩展、推断或转述敏感信息。\n"
 )
 _SUFFIX = "\n</weave_memory_group_personal_context>"

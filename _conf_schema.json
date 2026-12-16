@@ -645,7 +645,7 @@
     "description": "群内个人记忆注入 Token 预算（估算值）",
     "type": "int",
     "default": 128,
-    "hint": "仅对群总开关开启且当前发言者逐群 opt-in 的 Personal 记忆生效；默认 128，建议不超过 256。"
+    "hint": "仅对群总开关开启且当前发言者允许在本群共享的 Personal 记忆生效；默认 128，建议不超过 256。"
   },
   "group_personal_max_memories": {
     "description": "群内个人记忆注入最大条数",
@@ -669,6 +669,12 @@
     "description": "群内个人记忆全局开关（V2.4 kill switch）",
     "type": "bool",
     "default": true,
-    "hint": "关闭后所有群的 Group personal 注入立即为 0，即使群管理员已开启总开关；重新开启不会恢复旧的成员 opt-in（epoch 已递增）。"
+    "hint": "关闭后所有群的 Group personal 注入立即为 0，即使群管理员已开启总开关；重新开启会递增 epoch，逐人授权模式下的旧成员 opt-in 失效。"
+  },
+  "group_personal_member_opt_in_required": {
+    "description": "群内个人记忆要求成员逐个授权",
+    "type": "bool",
+    "default": false,
+    "hint": "默认关闭：群管理员开启本群后，成员的非敏感个人记忆默认参与共享，成员可随时发送 /织忆 群个人 撤销 退出。开启后回到严格模式：群管理员开启本群后，每个成员仍须自行发送 /织忆 群个人 授权 才会生效。"
   }
 }

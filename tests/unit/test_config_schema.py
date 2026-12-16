@@ -27,6 +27,7 @@ def test_v2_defaults_are_safe_and_frozen():
         "personal_max_memories": 4,
         "personal_candidate_limit": 12,
         "backup_interval_hours": 0,
+        "group_personal_member_opt_in_required": False,
         "query_classifier_mode": "rules",
         "vector_candidate_limit": 20,
         "hybrid_candidate_limit": 24,
