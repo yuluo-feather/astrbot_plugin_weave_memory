@@ -31,8 +31,24 @@ export interface Capabilities {
   nonce_required: string[];
 }
 
+export interface SettingOption {
+  value: unknown;
+  label: string;
+}
+
+export interface SettingsGroup {
+  id: string;
+  title: string;
+  description: string;
+}
+
 export interface SettingsItem {
   key: string;
+  label: string;
+  description: string;
+  hint: string;
+  group: string;
+  options: SettingOption[];
   type: string;
   default: unknown;
   important: boolean;
@@ -87,7 +103,8 @@ export const api = {
   debug: (body: Record<string, unknown>) =>
     apiPost("v1/retrieval/debug", body) as Promise<Record<string, any>>,
   settings: () => apiGet("v1/settings") as Promise<Record<string, unknown>>,
-  settingsSchema: () => apiGet("v1/settings/schema") as Promise<{ items: SettingsItem[] }>,
+  settingsSchema: () =>
+    apiGet("v1/settings/schema") as Promise<{ groups: SettingsGroup[]; items: SettingsItem[] }>,
   backups: () => apiGet("v1/maintenance/backups") as Promise<{ items: Record<string, unknown>[] }>,
   groupPersonalStatus: (params: Record<string, unknown>) =>
     apiGet("v1/group-personal/status", params) as Promise<Record<string, unknown>>,

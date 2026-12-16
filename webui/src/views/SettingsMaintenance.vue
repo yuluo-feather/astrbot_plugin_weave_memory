@@ -1,13 +1,21 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
-import { api, requestNonce, SettingsItem } from "../api/weave";
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import {
+  api,
+  requestNonce,
+  SettingsGroup,
+  SettingsItem,
+} from "../api/weave";
 import { state } from "../store";
 import { notify, reportError } from "../toast";
 
+const groups = ref<SettingsGroup[]>([]);
 const schema = ref<SettingsItem[]>([]);
 const current = ref<Record<string, unknown>>({});
 const drafts = reactive<Record<string, unknown>>({});
 const dirty = ref<Set<string>>(new Set());
+const search = ref("");
+const openGroups = ref<string[]>([]);
 
 const status = ref<Record<string, unknown> | null>(null);
 const statusEntries = computed(() => Object.entries(status.value ?? {}));
@@ -19,7 +27,55 @@ const restoreMode = ref("merge");
 const restoreDry = ref<Record<string, unknown> | null>(null);
 const restoreReady = ref(false);
 
+const restoreModeOptions = [
+  { title: "合并恢复（推荐）：保留现有记忆，补回备份中缺失的内容", value: "merge" },
+  { title: "还原恢复：同一 ID 的记忆以备份内容覆盖当前内容", value: "revert" },
+  { title: "灾难重建：当前库必须为空，按备份新建当前谱系", value: "disaster-rebuild" },
+];
+
+const STATUS_LABELS: Record<string, string> = {
+  schema_version: "数据库结构版本",
+  secure_purge_pending: "等待完成物理擦除",
+  secure_purge_baseline_done: "已完成首次物理擦除",
+  memory_total: "记忆总数",
+  candidate_total: "候选记忆数",
+  operation_total: "操作审计条数",
+  scope_counts: "作用域数量",
+  database_bytes: "数据库文件大小",
+  index: "关键词索引状态",
+};
+
+const scopeLabels: Record<string, string> = {
+  PERSONAL: "个人",
+  GROUP: "群",
+};
+
 const canWrite = computed(() => Boolean(state.capabilities?.write && state.capabilities?.admin));
+const schemaByKey = computed(
+  () => new Map(schema.value.map((item) => [item.key, item])),
+);
+const dirtyCount = computed(() => dirty.value.size);
+const filteredGroups = computed(() => {
+  const query = search.value.trim().toLowerCase();
+  const visible = query
+    ? schema.value.filter((item) =>
+      [item.label, item.key, item.description, item.hint]
+        .some((text) => String(text ?? "").toLowerCase().includes(query)),
+    )
+    : schema.value;
+  return groups.value
+    .map((group) => ({
+      ...group,
+      items: visible.filter((item) => item.group === group.id),
+    }))
+    .filter((group) => group.items.length > 0);
+});
+
+watch(search, (value) => {
+  if (value.trim()) {
+    openGroups.value = groups.value.map((group) => group.id);
+  }
+});
 
 function initial(item: SettingsItem): unknown {
   const value = current.value[item.key];
@@ -30,8 +86,11 @@ function initial(item: SettingsItem): unknown {
 function display(item: SettingsItem): unknown {
   if (item.key in drafts) return drafts[item.key];
   const value = initial(item);
-  if (item.type === "list") return (value as string[] | undefined)?.join(", ") ?? "";
+  if (item.type === "list") {
+    return Array.isArray(value) ? value.join("\n") : "";
+  }
   if (item.type === "dict") return JSON.stringify(value ?? {}, null, 2);
+  if (value === undefined || value === null) return "";
   return value;
 }
 
@@ -40,17 +99,83 @@ function edit(item: SettingsItem, value: unknown): void {
   dirty.value = new Set(dirty.value).add(item.key);
 }
 
+function isDirty(item: SettingsItem): boolean {
+  return dirty.value.has(item.key);
+}
+
+function discardChanges(): void {
+  for (const key of Object.keys(drafts)) delete drafts[key];
+  dirty.value = new Set();
+}
+
 function parsed(item: SettingsItem): unknown {
   const raw = drafts[item.key];
-  if (item.type === "int") return Number(raw);
-  if (item.type === "float") return Number(raw);
+  if (item.type === "int") {
+    const number = Number(raw);
+    if (!Number.isFinite(number) || !Number.isInteger(number)) {
+      throw new Error(`「${item.label}」必须是整数`);
+    }
+    return number;
+  }
+  if (item.type === "float") {
+    const number = Number(raw);
+    if (!Number.isFinite(number)) {
+      throw new Error(`「${item.label}」必须是数字`);
+    }
+    return number;
+  }
   if (item.type === "list") {
-    return String(raw ?? "").split(",").map((part) => part.trim()).filter(Boolean);
+    const text = String(raw ?? "").trim();
+    if (!text) return [];
+    return text.split(/[\n,，]+/).map((part) => part.trim()).filter(Boolean);
   }
   if (item.type === "dict") {
-    return JSON.parse(String(raw ?? "{}"));
+    try {
+      const parsedValue = JSON.parse(String(raw ?? "{}"));
+      if (!parsedValue || typeof parsedValue !== "object" || Array.isArray(parsedValue)) {
+        throw new Error("not object");
+      }
+      return parsedValue;
+    } catch {
+      throw new Error(`「${item.label}」需要填写合法的 JSON 对象`);
+    }
   }
   return raw;
+}
+
+function labelFor(key: string): string {
+  return schemaByKey.value.get(key)?.label ?? key;
+}
+
+function statusLabel(key: string): string {
+  return STATUS_LABELS[key] ?? key;
+}
+
+function formatBytes(value: number): string {
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
+  return `${(value / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+function formatStatusValue(key: string, value: unknown): string {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "boolean") return value ? "是" : "否";
+  if (key === "database_bytes" && typeof value === "number") {
+    return formatBytes(value);
+  }
+  if (key === "scope_counts" && value && typeof value === "object") {
+    const parts = Object.entries(value as Record<string, unknown>).map(
+      ([scope, count]) => `${scopeLabels[scope] ?? scope} ${String(count)} 个`,
+    );
+    return parts.length ? parts.join(" · ") : "无";
+  }
+  if (key === "index" && value && typeof value === "object") {
+    const index = value as Record<string, unknown>;
+    return `${index.healthy ? "正常" : "异常"} · ${String(index.documents ?? 0)} 条文档`;
+  }
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
 }
 
 async function load(): Promise<void> {
@@ -58,11 +183,15 @@ async function load(): Promise<void> {
     const [schemaPayload, settingsPayload, maintenance] = await Promise.all([
       api.settingsSchema(), api.settings(), api.maintenanceStatus(),
     ]);
-    schema.value = schemaPayload.items.filter((item) => item.writable);
+    groups.value = schemaPayload.groups ?? [];
+    schema.value = (schemaPayload.items ?? []).filter((item) => item.writable);
     current.value = settingsPayload;
     status.value = maintenance;
     for (const key of Object.keys(drafts)) delete drafts[key];
     dirty.value = new Set();
+    if (!openGroups.value.length) {
+      openGroups.value = groups.value.map((group) => group.id);
+    }
   } catch (error) {
     reportError(error);
   }
@@ -75,7 +204,7 @@ async function loadBackups(): Promise<void> {
     backupError.value = "";
   } catch (error) {
     backups.value = [];
-    backupError.value = `备份列表需要配置 api_admin_usernames：${String(error)}`;
+    backupError.value = `备份列表需要配置管理员白名单（api_admin_usernames）：${String(error)}`;
   }
 }
 
@@ -84,13 +213,13 @@ async function save(): Promise<void> {
   const important: string[] = [];
   try {
     for (const key of dirty.value) {
-      const item = schema.value.find((entry) => entry.key === key);
+      const item = schemaByKey.value.get(key);
       if (!item) continue;
       values[key] = parsed(item);
       if (item.important) important.push(key);
     }
   } catch (error) {
-    notify("列表/对象格式不正确", "error");
+    notify(error instanceof Error ? error.message : "请检查输入格式", "error");
     return;
   }
   if (!Object.keys(values).length) return;
@@ -100,7 +229,12 @@ async function save(): Promise<void> {
       : undefined;
     const result = (await api.updateSettings(values, nonce)) as Record<string, unknown>;
     const reload = (result.reload_required as string[] | undefined) ?? [];
-    notify(reload.length ? `已保存；重载插件后生效：${reload.join(", ")}` : "已保存并即时生效");
+    const reloadLabels = reload.map(labelFor);
+    notify(
+      reloadLabels.length
+        ? `已保存；以下项目需重载插件后生效：${reloadLabels.join("、")}`
+        : "已保存并即时生效",
+    );
     await load();
   } catch (error) {
     reportError(error);
@@ -165,56 +299,131 @@ onMounted(load);
     <v-row>
       <v-col cols="12" md="7">
         <v-card class="weave-panel">
-          <v-card-title class="d-flex justify-space-between align-center">
+          <v-card-title class="d-flex justify-space-between align-center flex-wrap ga-2">
             <span>运行配置</span>
-            <v-btn color="primary" :disabled="!canWrite || !dirty.size" @click="save">保存</v-btn>
+            <div class="d-flex align-center ga-2">
+              <v-chip v-if="dirtyCount" size="small" color="primary" variant="tonal">
+                {{ dirtyCount }} 项已修改
+              </v-chip>
+              <v-btn variant="text" size="small" :disabled="!dirtyCount" @click="discardChanges">放弃修改</v-btn>
+              <v-btn color="primary" :disabled="!canWrite || !dirtyCount" @click="save">保存</v-btn>
+            </div>
           </v-card-title>
           <v-card-subtitle>
-            密钥类配置只读；标记「重要」的项目需要一次性确认，保存后按提示重载插件生效。
+            密钥类配置只能通过环境变量设置；标记「重要」的项目保存时需要一次性确认；未标记「即时生效」的项目在保存后需要重载插件。
           </v-card-subtitle>
-          <v-card-text class="settings">
-            <div v-for="item in schema" :key="item.key" class="setting-row">
-              <div class="setting-label">
-                <code>{{ item.key }}</code>
-                <v-chip v-if="item.important" size="x-small" color="warning" variant="tonal" class="ml-2">重要</v-chip>
-                <v-chip v-if="item.hot_apply" size="x-small" variant="tonal" class="ml-1">即时</v-chip>
-              </div>
-              <v-switch
-                v-if="item.type === 'bool'"
-                :model-value="Boolean(display(item))"
-                density="compact"
-                hide-details
-                color="primary"
-                :disabled="!canWrite"
-                @update:model-value="edit(item, $event)"
-              />
-              <v-text-field
-                v-else-if="item.type === 'int' || item.type === 'float'"
-                :model-value="display(item)"
-                type="number"
-                density="compact"
-                hide-details
-                :disabled="!canWrite"
-                @update:model-value="edit(item, $event)"
-              />
-              <v-textarea
-                v-else-if="item.type === 'list' || item.type === 'dict'"
-                :model-value="display(item)"
-                rows="2"
-                density="compact"
-                hide-details
-                :disabled="!canWrite"
-                @update:model-value="edit(item, $event)"
-              />
-              <v-text-field
-                v-else
-                :model-value="display(item)"
-                density="compact"
-                hide-details
-                :disabled="!canWrite"
-                @update:model-value="edit(item, $event)"
-              />
-            </div>
+          <v-card-text>
+            <v-text-field
+              v-model="search"
+              label="搜索设置项（中文名称、说明或配置键）"
+              density="compact"
+              variant="outlined"
+              clearable
+              hide-details
+              class="mb-3"
+            />
+            <div v-if="schema.length === 0" class="weave-empty">暂时没有可编辑的设置项。</div>
+            <v-expansion-panels v-model="openGroups" multiple variant="accordion">
+              <v-expansion-panel
+                v-for="group in filteredGroups"
+                :key="group.id"
+                :value="group.id"
+              >
+                <v-expansion-panel-title>
+                  <div class="group-heading">
+                    <strong>{{ group.title }}</strong>
+                    <span>{{ group.description }}</span>
+                  </div>
+                </v-expansion-panel-title>
+                <v-expansion-panel-text>
+                  <div
+                    v-for="item in group.items"
+                    :key="item.key"
+                    class="setting-row"
+                    :class="{ 'is-dirty': isDirty(item) }"
+                  >
+                    <div class="setting-label">
+                      <div class="setting-label-line">
+                        <span class="setting-name">{{ item.label }}</span>
+                        <v-chip v-if="item.important" size="x-small" color="warning" variant="tonal">重要</v-chip>
+                        <v-chip v-if="item.hot_apply" size="x-small" color="success" variant="tonal">即时生效</v-chip>
+                        <v-chip v-if="isDirty(item)" size="x-small" color="primary" variant="tonal">已修改</v-chip>
+                      </div>
+                      <div v-if="item.hint" class="setting-hint">{{ item.hint }}</div>
+                      <div v-else-if="item.description" class="setting-hint">{{ item.description }}</div>
+                      <code class="setting-key">{{ item.key }}</code>
+                    </div>
+                    <div class="setting-control">
+                      <v-switch
+                        v-if="item.type === 'bool'"
+                        :model-value="Boolean(display(item))"
+                        density="compact"
+                        hide-details
+                        color="primary"
+                        :disabled="!canWrite"
+                        @update:model-value="edit(item, $event)"
+                      />
+                      <v-select
+                        v-else-if="item.options.length"
+                        :model-value="display(item)"
+                        :items="item.options"
+                        item-title="label"
+                        item-value="value"
+                        density="compact"
+                        variant="outlined"
+                        hide-details
+                        :disabled="!canWrite"
+                        @update:model-value="edit(item, $event)"
+                      />
+                      <v-text-field
+                        v-else-if="item.type === 'int' || item.type === 'float'"
+                        :model-value="display(item)"
+                        type="number"
+                        density="compact"
+                        variant="outlined"
+                        hide-details
+                        :disabled="!canWrite"
+                        @update:model-value="edit(item, $event)"
+                      />
+                      <v-textarea
+                        v-else-if="item.type === 'list'"
+                        :model-value="display(item)"
+                        rows="2"
+                        auto-grow
+                        density="compact"
+                        variant="outlined"
+                        placeholder="每行填一项，或用逗号分隔"
+                        hide-details
+                        :disabled="!canWrite"
+                        @update:model-value="edit(item, $event)"
+                      />
+                      <v-textarea
+                        v-else-if="item.type === 'dict'"
+                        :model-value="display(item)"
+                        rows="3"
+                        auto-grow
+                        density="compact"
+                        variant="outlined"
+                        placeholder='例如 {"平台|实例|群号": ["管理员ID"]}'
+                        hide-details
+                        :disabled="!canWrite"
+                        @update:model-value="edit(item, $event)"
+                      />
+                      <v-text-field
+                        v-else
+                        :model-value="display(item)"
+                        density="compact"
+                        variant="outlined"
+                        hide-details
+                        :disabled="!canWrite"
+                        @update:model-value="edit(item, $event)"
+                      />
+                    </div>
+                  </div>
+                </v-expansion-panel-text>
+              </v-expansion-panel>
+            </v-expansion-panels>
+            <div v-if="schema.length && !filteredGroups.length" class="weave-empty">没有匹配的设置项。</div>
           </v-card-text>
         </v-card>
       </v-col>
@@ -225,13 +434,13 @@ onMounted(load);
           <v-card-text>
             <div v-if="statusEntries.length" class="maintenance-status-list">
               <div v-for="([key, value]) in statusEntries" :key="key" class="maintenance-status-row">
-                <span>{{ key.replace(/_/g, " ") }}</span>
-                <strong>{{ value !== null && typeof value === "object" ? JSON.stringify(value) : String(value ?? "—") }}</strong>
+                <span>{{ statusLabel(key) }}</span>
+                <strong>{{ formatStatusValue(key, value) }}</strong>
               </div>
             </div>
             <div v-else class="weave-empty">暂时没有维护状态信息。</div>
             <details class="raw-status">
-              <summary>查看原始状态数据</summary>
+              <summary>查看原始状态数据（排查用）</summary>
               <pre class="code weave-code">{{ JSON.stringify(status ?? {}, null, 2) }}</pre>
             </details>
             <div class="d-flex flex-wrap ga-2 mt-3">
@@ -255,12 +464,20 @@ onMounted(load);
               />
               <v-list-item v-if="!backups.length" title="暂无备份" />
             </v-list>
-            <v-text-field v-model="restoreId" label="backup_id" density="compact" />
+            <v-text-field
+              v-model="restoreId"
+              label="备份 ID（可点击上方列表选择）"
+              density="compact"
+              variant="outlined"
+            />
             <v-select
               v-model="restoreMode"
-              :items="['merge', 'revert', 'disaster-rebuild']"
+              :items="restoreModeOptions"
+              item-title="title"
+              item-value="value"
               label="恢复模式"
               density="compact"
+              variant="outlined"
             />
             <div class="d-flex ga-2">
               <v-btn variant="tonal" :disabled="!canWrite || !restoreId" @click="dryRun">预演恢复</v-btn>
@@ -278,33 +495,50 @@ onMounted(load);
 .heading-sparkle { color: var(--weave-accent); }
 .maintenance-status-list { margin-bottom: 12px; }
 .maintenance-status-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px dashed var(--weave-line-soft); font-size: 12px; }
-.maintenance-status-row span { color: var(--weave-muted); text-transform: capitalize; }
+.maintenance-status-row span { color: var(--weave-muted); }
 .maintenance-status-row strong { color: var(--weave-text-strong); text-align: right; overflow-wrap: anywhere; }
 .raw-status { margin-top: 10px; color: var(--weave-muted); font-size: 11px; }
 .raw-status summary { cursor: pointer; padding: 5px 0; }
 .raw-status pre { margin-top: 8px; }
-.settings {
-  max-height: 620px;
-  overflow: auto;
+
+.group-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 13px;
 }
+.group-heading strong { color: var(--weave-text-strong); }
+.group-heading span { color: var(--weave-muted); font-size: 11px; font-weight: 400; }
 
 .setting-row {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) minmax(160px, 1fr);
+  grid-template-columns: minmax(220px, 1.2fr) minmax(160px, 1fr);
   gap: 12px;
-  align-items: center;
-  padding: 6px 0;
+  align-items: start;
+  padding: 10px 6px;
   border-bottom: 1px solid rgba(128, 128, 128, 0.15);
+  border-radius: 8px;
 }
+.setting-row.is-dirty { background: var(--weave-accent-soft); }
+.setting-row:last-child { border-bottom: 0; }
 
-.setting-label {
-  font-size: 12px;
-}
+.setting-label { min-width: 0; }
+.setting-label-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.setting-name { color: var(--weave-text-strong); font-size: 13px; font-weight: 650; }
+.setting-hint { margin-top: 4px; color: var(--weave-muted); font-size: 11px; line-height: 1.5; }
+.setting-key { display: inline-block; margin-top: 4px; color: var(--weave-muted); opacity: .65; font-size: 10px; }
+.setting-control { display: flex; align-items: center; min-width: 0; }
+.setting-control > * { width: 100%; }
 
 .code {
   white-space: pre-wrap;
   font-size: 12px;
   max-height: 220px;
   overflow: auto;
+}
+
+@media (max-width: 960px) {
+  .setting-row { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
