@@ -215,7 +215,7 @@ def test_plugin_registers_management_api(monkeypatch, tmp_path):
     context = FakeContext()
     plugin, _ = load_plugin(monkeypatch, tmp_path, context=context)
     routes = {route: methods for route, _, methods, _ in context.routes}
-    assert len(context.routes) == 44
+    assert len(context.routes) == 47
     assert routes["/astrbot_plugin_weave_memory/v1/overview"] == ["GET"]
     assert routes["/astrbot_plugin_weave_memory/v1/retrieval/debug"] == ["POST"]
     assert routes["/astrbot_plugin_weave_memory/v1/export"] == ["GET"]
@@ -226,6 +226,9 @@ def test_plugin_registers_management_api(monkeypatch, tmp_path):
     assert routes["/astrbot_plugin_weave_memory/v1/admin/members/<id>/memories"] == ["GET"]
     assert routes["/astrbot_plugin_weave_memory/v1/admin/members/<id>/revoke"] == ["POST"]
     assert routes["/astrbot_plugin_weave_memory/v1/admin/members/<id>/clear"] == ["POST"]
+    assert routes["/astrbot_plugin_weave_memory/v1/admin/groups"] == ["GET"]
+    assert routes["/astrbot_plugin_weave_memory/v1/admin/groups/<id>/clear"] == ["POST"]
+    assert routes["/astrbot_plugin_weave_memory/v1/import/preview"] == ["POST"]
     assert "/astrbot_plugin_weave_memory/v2" not in " ".join(routes)
     asyncio.run(plugin.terminate())
 

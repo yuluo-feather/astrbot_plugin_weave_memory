@@ -183,6 +183,22 @@ def test_hybrid_rrf_ranks_fts_and_vector_and_trace_has_no_body(stack):
     assert "黑咖啡" not in json.dumps(recent, ensure_ascii=False)
 
 
+def test_hybrid_recall_bounds_long_query_without_losing_tail(stack):
+    import hashlib
+
+    _, store, index, vector, consent, coordinator, scope = stack
+    hybrid = HybridRecallService(
+        store, index, consent, FixedClock(), store, coordinator,
+        vector=vector, provider=_policy(),
+    )
+    long_query = "unrelated context text " * 30 + " 黑咖啡"
+    memories, trace = asyncio.run(
+        hybrid.recall_with_trace(long_query, scope, limit=5),
+    )
+    assert "m1" in {memory.id for memory in memories}
+    assert trace.query_hash == hashlib.sha256(long_query.encode("utf-8")).hexdigest()
+
+
 def test_hybrid_degrades_to_fts_when_provider_missing(stack):
     _, store, index, vector, consent, coordinator, scope = stack
     hybrid = HybridRecallService(

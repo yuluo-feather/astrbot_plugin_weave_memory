@@ -86,6 +86,40 @@ def test_binding_clears_previous_invocation_before_checking_next_tool():
     assert binding.consume(event, expected_name="weave_memory_search") is False
 
 
+def test_binding_accepts_permission_proxy_wrapping_plugin_tool():
+    plugin = object()
+    binding = AstrBotToolCallBinding(
+        plugin_module="plugin.main", plugin_name="weave", plugin_instance=plugin,
+    )
+    inner = make_tool("weave_memory_search", "memory_search_tool", plugin)
+    proxy = SimpleNamespace(
+        name="weave_memory_search",
+        handler=None,
+        handler_module_path="plugin.main",
+        _wrapped=inner,
+    )
+    event = FakeEvent()
+    binding.bind_tool_start(event, proxy, {"query": "咖啡"})
+    assert binding.consume(event, expected_name="weave_memory_search") is True
+
+
+def test_binding_rejects_permission_proxy_wrapping_foreign_handler():
+    plugin = object()
+    binding = AstrBotToolCallBinding(
+        plugin_module="plugin.main", plugin_name="weave", plugin_instance=plugin,
+    )
+    inner = make_tool("weave_memory_search", "foreign_handler", plugin)
+    proxy = SimpleNamespace(
+        name="weave_memory_search",
+        handler=None,
+        handler_module_path="plugin.main",
+        _wrapped=inner,
+    )
+    event = FakeEvent()
+    binding.bind_tool_start(event, proxy, {"query": "咖啡"})
+    assert binding.consume(event, expected_name="weave_memory_search") is False
+
+
 def test_binding_rejects_partial_bound_to_another_plugin_instance():
     plugin = object()
     other_plugin = object()

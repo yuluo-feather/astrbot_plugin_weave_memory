@@ -567,7 +567,7 @@ def test_direct_write_creates_active_memory_and_audit(extraction_stack):
     assert "杭州" not in operations[0]["metadata_json"]
 
 
-def test_event_and_low_confidence_stay_candidates(extraction_stack):
+def test_event_direct_write_and_low_confidence_candidate(extraction_stack):
     stack = extraction_stack
     _grant_all(stack["consent"], stack["scope"])
     stack["extractor"].candidates = (
@@ -575,10 +575,15 @@ def test_event_and_low_confidence_stay_candidates(extraction_stack):
         ExtractionCandidate(MemoryType.PREFERENCE, "用户喜欢黑咖啡", confidence=0.5),
     )
     _submit(stack, "我今天去了杭州，也喜欢黑咖啡")
+    active, active_total = stack["store"].list_active_page(
+        scope_id=stack["scope"].id, subject_id="u1", limit=10, offset=0,
+    )
     candidates, total = asyncio.run(
         stack["service"].list_candidates(stack["scope"]),
     )
-    assert total == 2
+    assert active_total == 1
+    assert active[0].memory_type is MemoryType.EVENT
+    assert total == 1
     assert all(item.status is MemoryStatus.CANDIDATE for item in candidates)
 
 

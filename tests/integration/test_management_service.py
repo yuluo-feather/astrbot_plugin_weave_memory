@@ -82,6 +82,15 @@ class FixedClock:
         return NOW
 
 
+class FakeBackup:
+    def __init__(self) -> None:
+        self.created = 0
+
+    def create_backup(self) -> dict[str, object]:
+        self.created += 1
+        return {"backup_id": f"auto-backup-{self.created}"}
+
+
 @pytest.fixture
 def management_stack(tmp_path):
     db = SQLiteDatabase(tmp_path / "management.db")
@@ -135,6 +144,7 @@ def management_stack(tmp_path):
         operator_id="admin-1", decision=decision,
     ))
 
+    backup = FakeBackup()
     service = ManagementService(
         repository=store, store=store, index=index, groups=group_scopes,
         group_recall=group_recall, consent=consent,
@@ -145,6 +155,7 @@ def management_stack(tmp_path):
             "api_admin_whitelist_enabled": False,
         },
         group_max_tokens=192, group_max_memories=2,
+        backup=backup,
         lifecycle=lifecycle, ids=ids, clock=clock,
     )
     yield {
@@ -155,6 +166,7 @@ def management_stack(tmp_path):
         "group_lifecycle": group_lifecycle,
         "ids": ids,
         "clock": clock,
+        "backup": backup,
     }
     db.close()
 
@@ -347,6 +359,8 @@ def test_personal_member_governance_lists_revokes_and_clears(management_stack):
         scope_id=scope.id, username="dashboard-admin",
     ))
     assert cleared["deleted_count"] == 1
+    assert cleared["backup_id"] == "auto-backup-1"
+    assert management_stack["backup"].created == 1
     listed = service.list_personal_members()["items"]
     member = next(item for item in listed if item["scope_id"] == scope.id)
     assert member["active_count"] == 0
@@ -356,3 +370,22 @@ def test_personal_member_governance_lists_revokes_and_clears(management_stack):
         service.personal_member_memories(
             scope_id=management_stack["group_scope"].id,
         )
+
+
+def test_group_admin_governance_lists_and_clears_with_backup(management_stack):
+    service = management_stack["service"]
+    scope = management_stack["group_scope"]
+    groups = service.list_admin_groups()["items"]
+    group = next(item for item in groups if item["scope_id"] == scope.id)
+    assert group["group_id"] == "g1"
+    assert group["active_count"] == 2
+    assert group["consent_state"] == "GRANTED"
+
+    cleared = asyncio.run(service.clear_admin_group(
+        scope_id=scope.id, username="dashboard-admin",
+    ))
+    assert cleared["cleared"] is True
+    assert cleared["backup_id"] == "auto-backup-1"
+    groups = service.list_admin_groups()["items"]
+    group = next(item for item in groups if item["scope_id"] == scope.id)
+    assert group["active_count"] == 0

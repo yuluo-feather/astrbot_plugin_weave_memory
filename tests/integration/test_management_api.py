@@ -129,6 +129,14 @@ class FakeService:
         self.calls.append(("clear_personal_member", kwargs))
         return {"scope_id": kwargs["scope_id"], "cleared": True, "deleted_count": 1}
 
+    def list_admin_groups(self):
+        self.calls.append(("list_admin_groups", {}))
+        return {"items": [{"scope_id": "g1", "group_id": "123"}]}
+
+    async def clear_admin_group(self, **kwargs):
+        self.calls.append(("clear_admin_group", kwargs))
+        return {"scope_id": kwargs["scope_id"], "cleared": True, "deleted_count": 2}
+
 
 class FakeGroupPersonal:
     member_opt_in_required = False
@@ -166,7 +174,7 @@ def test_register_all_management_routes():
     api, _ = make_api()
     context = FakeContext()
     assert api.register(context) is True
-    assert len(context.routes) == 44
+    assert len(context.routes) == 47
     routes = {route: methods for route, _, methods, _ in context.routes}
     assert routes["/astrbot_plugin_weave_memory/v1/overview"] == ["GET"]
     assert routes["/astrbot_plugin_weave_memory/v1/retrieval/debug"] == ["POST"]
@@ -267,6 +275,49 @@ def test_admin_member_revoke_and_clear_require_nonce_and_csrf():
     assert result["status"] == "ok"
     assert result["data"]["cleared"] is True
     assert service.calls[-1][0] == "clear_personal_member"
+
+    api, service = make_api(
+        username="admin", admin_usernames=("admin",),
+        body={}, nonce_for=("admin.group.clear", "g1"),
+    )
+    result = asyncio.run(api.h_admin_group_clear("g1"))
+    assert result["status"] == "ok"
+    assert result["data"]["cleared"] is True
+    assert service.calls[-1][0] == "clear_admin_group"
+
+
+def test_import_preview_accepts_webui_wrapper():
+    api, service = make_api(
+        username="admin", admin_usernames=("admin",),
+        body={
+            "platform": "astrbot", "tenant_id": "t", "group_id": "g",
+            "payload": {"schema_version": "weave-memory-export-v2", "memories": []},
+        },
+        csrf=False,
+    )
+    result = asyncio.run(api.h_import_preview())
+    assert result["status"] == "ok"
+    assert service.calls[-1][0] == "import_group_payload"
+    assert service.calls[-1][1]["payload"]["schema_version"] == "weave-memory-export-v2"
+    assert service.calls[-1][1]["dry_run"] is True
+
+
+def test_import_preview_forces_dry_run():
+    api, service = make_api(
+        username="admin",
+        query={"platform": "astrbot", "tenant_id": "t", "group_id": "g", "dry_run": "0"},
+        admin_usernames=("admin",),
+        body={"schema_version": "weave-memory-export-v2", "memories": []},
+        csrf=False,
+    )
+    result = asyncio.run(api.h_import_preview())
+    assert result["status"] == "ok"
+    assert service.calls[-1] == (
+        "import_group_payload",
+        {"platform": "astrbot", "tenant_id": "t", "group_id": "g",
+         "username": "admin", "payload": {"schema_version": "weave-memory-export-v2", "memories": []},
+         "dry_run": True},
+    )
 
 
 def test_import_export_fail_closed_without_admin_whitelist():

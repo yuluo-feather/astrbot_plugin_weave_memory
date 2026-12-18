@@ -355,6 +355,23 @@ def test_recall_composer_uses_natural_query_and_escapes_untrusted_content(app_st
     assert context.estimated_tokens <= 384
 
 
+def test_recall_bounds_long_query_without_losing_tail(app_stack):
+    import hashlib
+
+    _, _, _, scopes, consent, memories, recall, _ = app_stack
+    scope = scopes.resolve(identity())
+    consent.grant(scope, PersonalConsentType.PERSONAL_MEMORY, operator_id="u1")
+
+    async def save():
+        memory, _ = await memories.save_explicit(scope, "喜欢黑咖啡", operator_id="u1")
+        return memory
+    memory = asyncio.run(save())
+    long_query = "无关的前文内容。" * 40 + "请问我喜欢什么咖啡？"
+    found, trace = recall.recall_with_trace(long_query, scope)
+    assert [item.id for item in found] == [memory.id]
+    assert trace.query_hash == hashlib.sha256(long_query.encode("utf-8")).hexdigest()
+
+
 def test_recall_returns_no_context_for_unmatched_query(app_stack):
     _, _, _, scopes, consent, _, recall, _ = app_stack
     scope = scopes.resolve(identity())
