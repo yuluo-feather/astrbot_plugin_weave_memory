@@ -25,6 +25,19 @@ const purgeText = ref("");
 
 const canWrite = computed(() => Boolean(state.capabilities?.write && state.capabilities?.admin));
 const group = computed(() => currentGroup());
+const TYPE_LABELS: Record<string, string> = { FACT: "事实", PREFERENCE: "偏好", EVENT: "事件" };
+const STATUS_LABELS: Record<string, string> = {
+  ACTIVE: "有效", CANDIDATE: "候选", ARCHIVED: "已归档", SUPERSEDED: "已取代",
+  EXPIRED: "已过期", DELETED: "已删除", REJECTED: "已拒绝",
+};
+const typeOptions = [
+  { title: "全部类型", value: "" },
+  { title: "事实", value: "FACT" },
+  { title: "偏好", value: "PREFERENCE" },
+  { title: "事件", value: "EVENT" },
+];
+function typeLabel(value: unknown): string { return TYPE_LABELS[String(value ?? "")] ?? String(value ?? ""); }
+function statusLabel(value: unknown): string { return STATUS_LABELS[String(value ?? "")] ?? String(value ?? ""); }
 
 async function load(): Promise<void> {
   if (!group.value) return;
@@ -127,7 +140,7 @@ async function archive(): Promise<void> {
   if (!group.value || !selected.value) return;
   try {
     await api.archiveMemory(selected.value.id, groupParams(group.value));
-    notify("已移入回收站");
+    notify("已归档，可在回收站恢复");
     await load();
   } catch (error) {
     reportError(error);
@@ -195,11 +208,13 @@ onMounted(load);
         <v-select
           v-if="tab === 'active'"
           v-model="type"
-          :items="['', 'FACT', 'PREFERENCE', 'EVENT']"
+          :items="typeOptions"
+          item-title="title"
+          item-value="value"
           label="类型"
           density="compact"
           hide-details
-          style="max-width: 140px"
+          style="max-width: 150px"
         />
         <v-text-field
           v-model="query"
@@ -226,10 +241,10 @@ onMounted(load);
             >
               <v-list-item-title>{{ item.content }}</v-list-item-title>
               <v-list-item-subtitle>
-                {{ item.memory_type }} · rev {{ item.current_revision }} · {{ item.updated_at }}
+                {{ typeLabel(item.memory_type) }} · rev {{ item.current_revision }} · {{ item.updated_at }}
               </v-list-item-subtitle>
               <template v-if="tab === 'archived'" #append>
-                <v-btn size="small" variant="text" @click.stop="restore(item)">恢复</v-btn>
+                <v-btn size="small" variant="text" @click.stop="restore(item)">恢复到当前</v-btn>
                 <v-btn size="small" variant="text" color="error" @click.stop="beginPurge(item)">彻底删除</v-btn>
               </template>
             </v-list-item>
@@ -242,18 +257,21 @@ onMounted(load);
         <v-card>
           <v-card-title class="d-flex align-center justify-space-between">
             <span>记忆详情</span>
-            <span v-if="selected" class="text-caption text-medium-emphasis">{{ selected.status }}</span>
+            <span v-if="selected" class="text-caption text-medium-emphasis">{{ statusLabel(selected.status) }}</span>
           </v-card-title>
           <v-card-text v-if="!selected" class="weave-empty"><div class="empty-flower" aria-hidden="true">♡</div>选择左侧的一条记忆，看看它的详细内容。</v-card-text>
           <v-card-text v-else>
             <div class="text-body-1 mb-3">{{ selected.content }}</div>
             <div class="text-caption text-medium-emphasis mb-3">
-              类型 {{ selected.memory_type }} · 来源 {{ selected.source_type }} ·
+              类型 {{ typeLabel(selected.memory_type) }} · 来源 {{ selected.source_type }} ·
               revision {{ selected.current_revision }} · 更新 {{ selected.updated_at }}
             </div>
-            <div v-if="canWrite" class="d-flex ga-2 mb-4">
+            <div v-if="canWrite" class="d-flex flex-wrap ga-2 mb-2">
               <v-btn size="small" variant="tonal" @click="beginEdit">编辑</v-btn>
-              <v-btn v-if="selected.status === 'ACTIVE'" size="small" variant="tonal" @click="archive">移入回收站</v-btn>
+              <v-btn v-if="selected.status === 'ACTIVE'" size="small" variant="tonal" @click="archive">归档（移入回收站）</v-btn>
+            </div>
+            <div v-if="canWrite && selected.status === 'ACTIVE'" class="text-caption text-medium-emphasis mb-3">
+              归档会从检索与注入隐藏，保留期内可恢复到当前；彻底删除会物理清除正文且不可恢复。
             </div>
             <v-divider class="mb-3" />
             <div class="text-subtitle-2 mb-2">历史版本</div>

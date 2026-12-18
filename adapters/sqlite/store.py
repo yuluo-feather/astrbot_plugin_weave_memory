@@ -1053,6 +1053,51 @@ class SQLiteMemoryStore:
             "disabled_at": row["disabled_at"],
         } for row in rows)
 
+    def get_admin_group_scope(self, scope_id: str) -> Scope:
+        scope = self.get_scope(scope_id)
+        if scope.identity.scope_type is not ScopeType.GROUP:
+            raise NotFound("group scope not found")
+        return scope
+
+    def list_admin_group_scopes(self) -> tuple[dict[str, object], ...]:
+        try:
+            rows = self.db.connection.execute(
+                """SELECT s.id, s.platform, s.tenant_id, s.scope_external_id,
+                s.is_enabled, s.admin_source, s.created_at, s.disabled_at,
+                (SELECT count(*) FROM memories m
+                 WHERE m.scope_id=s.id AND m.status='ACTIVE') AS active_count,
+                (SELECT count(*) FROM memories m
+                 WHERE m.scope_id=s.id AND m.status='CANDIDATE') AS candidate_count,
+                (SELECT count(*) FROM memories m
+                 WHERE m.scope_id=s.id AND m.status='ARCHIVED') AS archived_count,
+                (SELECT max(CASE WHEN m.last_accessed_at IS NOT NULL
+                                      AND m.last_accessed_at > m.updated_at
+                                 THEN m.last_accessed_at ELSE m.updated_at END)
+                 FROM memories m WHERE m.scope_id=s.id) AS last_activity_at,
+                (SELECT c.state FROM memory_consents c
+                 WHERE c.scope_id=s.id AND c.consent_type='group_memory'
+                 ORDER BY c.rowid DESC LIMIT 1) AS consent_state
+                FROM memory_scopes s WHERE s.scope_type='GROUP'
+                ORDER BY s.created_at DESC, s.id""",
+            ).fetchall()
+        except sqlite3.Error as exc:
+            raise StorageError("could not list admin group scopes") from exc
+        return tuple({
+            "scope_id": row["id"],
+            "platform": row["platform"],
+            "tenant_id": row["tenant_id"],
+            "group_id": row["scope_external_id"],
+            "enabled": bool(row["is_enabled"]),
+            "admin_source": row["admin_source"],
+            "consent_state": row["consent_state"] or "NONE",
+            "active_count": int(row["active_count"]),
+            "candidate_count": int(row["candidate_count"]),
+            "archived_count": int(row["archived_count"]),
+            "last_activity_at": row["last_activity_at"],
+            "created_at": row["created_at"],
+            "disabled_at": row["disabled_at"],
+        } for row in rows)
+
     def list_personal_scope_memories(
         self, scope_id: str, *, limit: int, offset: int,
     ) -> tuple[tuple[MemoryEntity, ...], int]:

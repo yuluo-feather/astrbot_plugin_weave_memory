@@ -26,6 +26,10 @@ function scopeRow(name: string): { enabled: number; total: number } {
 }
 
 const indexEntries = computed(() => Object.entries(maintenance.value?.index ?? {}));
+const showOnboarding = computed(() => Boolean(overview.value)
+  && Number(overview.value?.memories?.total ?? 0) === 0
+  && scopeRow("PERSONAL").total === 0
+  && scopeRow("GROUP").total === 0);
 function displayValue(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "object") return JSON.stringify(value);
@@ -42,6 +46,31 @@ function displayValue(value: unknown): string {
       </div>
       <v-btn class="refresh-button" variant="tonal" :loading="loading" @click="load">刷新概览</v-btn>
     </div>
+
+    <v-card v-if="showOnboarding" class="weave-panel mb-4 onboarding-card">
+      <v-card-title><span class="section-mark" aria-hidden="true">✦</span>第一次使用织忆？</v-card-title>
+      <v-card-text>
+        <div class="onboarding-steps">
+          <div>
+            <strong>1. 先记住一条</strong>
+            <span>私聊发送 <code>/织忆 保存 我喜欢喝美式</code>，或直接正常聊天；个人记忆默认自动登记，首次会提示一次。</span>
+          </div>
+          <div>
+            <strong>2. 群聊记忆</strong>
+            <span>群管理员发送 <code>/织忆 群开启</code> 开启群共享记忆；群内个人记忆使用 <code>/织忆 群个人 开启</code>。</span>
+          </div>
+          <div>
+            <strong>3. 打开控制台</strong>
+            <span>私聊发送 <code>/织忆 绑定</code> 获取绑定码后，可在「群个人与绑定」查看自己的记忆；管理员可在「成员与范围治理」管理个人与群作用域。</span>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap ga-2 mt-3">
+          <v-btn color="primary" variant="tonal" to="/explorer">记忆浏览</v-btn>
+          <v-btn variant="tonal" to="/settings">查看设置</v-btn>
+          <v-btn variant="tonal" to="/export">导出与导入</v-btn>
+        </div>
+      </v-card-text>
+    </v-card>
 
     <v-row class="mb-1">
       <v-col cols="12" sm="6" md="3">
@@ -119,4 +148,9 @@ function displayValue(value: unknown): string {
 .index-status-row span { color: var(--weave-muted); text-transform: capitalize; }
 .index-status-row strong { color: var(--weave-text-strong); font-weight: 700; text-align: right; overflow-wrap: anywhere; }
 .empty-illustration { margin-bottom: 8px; color: var(--weave-accent); font-size: 28px; }
+.onboarding-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.onboarding-steps > div { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--weave-line-soft); border-radius: 12px; }
+.onboarding-steps strong { color: var(--weave-text-strong); font-size: 13px; }
+.onboarding-steps span { color: var(--weave-muted); font-size: 12px; line-height: 1.55; }
+@media (max-width: 900px) { .onboarding-steps { grid-template-columns: minmax(0, 1fr); } }
 </style>

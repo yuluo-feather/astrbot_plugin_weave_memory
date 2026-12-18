@@ -19,7 +19,8 @@ _TOKEN_TTL = timedelta(minutes=5)
 _NONCE_TTL = timedelta(minutes=2)
 # Single source shared with the API capabilities payload.
 NONCE_ACTIONS: tuple[str, ...] = (
-    "purge", "restore", "settings", "admin.member.revoke", "admin.member.clear",
+    "purge", "restore", "settings",
+    "admin.member.revoke", "admin.member.clear", "admin.group.clear",
 )
 
 

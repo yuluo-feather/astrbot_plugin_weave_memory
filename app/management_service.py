@@ -287,6 +287,27 @@ class ManagementService:
     def list_personal_members(self) -> dict[str, object]:
         return {"items": list(self._repository.list_personal_scopes())}
 
+    def _admin_group_scope_by_id(self, scope_id: object) -> Scope:
+        text = _required_text(scope_id, "group_id")
+        if len(text) > 128:
+            raise ValidationError("group_id must be at most 128 characters")
+        return self._repository.get_admin_group_scope(text)
+
+    def list_admin_groups(self) -> dict[str, object]:
+        return {"items": list(self._repository.list_admin_group_scopes())}
+
+    def _preclear_backup(self) -> str | None:
+        if self._backup is None:
+            return None
+        try:
+            payload = self._backup.create_backup()
+        except Exception as exc:
+            raise StorageError(
+                "pre-clear backup failed; the scope was not cleared",
+            ) from exc
+        backup_id = payload.get("backup_id")
+        return str(backup_id) if backup_id else None
+
     def personal_member_memories(
         self, *, scope_id: object, limit: object = None, cursor: object = None,
     ) -> dict[str, object]:
@@ -317,6 +338,7 @@ class ManagementService:
         scope = self._personal_scope_by_id(scope_id)
         if self._lifecycle is None or self._ids is None or self._clock is None:
             raise StorageError("member governance is unavailable")
+        backup_id = self._preclear_backup()
         receipt = await self._lifecycle.clear_scope(
             scope.id, operation_id=self._ids.new_id("operation"),
             operator_type=OperatorType.ADMIN, operator_id=username,
@@ -328,6 +350,26 @@ class ManagementService:
             "deleted_count": receipt.affected_count,
             "index_state": receipt.index_state.value,
             "purged": receipt.purged,
+            "backup_id": backup_id,
+        }
+
+    async def clear_admin_group(self, *, scope_id: object, username: str) -> dict[str, object]:
+        scope = self._admin_group_scope_by_id(scope_id)
+        if self._lifecycle is None or self._ids is None or self._clock is None:
+            raise StorageError("group governance is unavailable")
+        backup_id = self._preclear_backup()
+        receipt = await self._lifecycle.clear_scope(
+            scope.id, operation_id=self._ids.new_id("operation"),
+            operator_type=OperatorType.ADMIN, operator_id=username,
+            at=self._clock.now(),
+        )
+        return {
+            "scope_id": scope.id,
+            "cleared": True,
+            "deleted_count": receipt.affected_count,
+            "index_state": receipt.index_state.value,
+            "purged": receipt.purged,
+            "backup_id": backup_id,
         }
 
     def retrieval_debug(self, *, platform: object, tenant_id: object,

@@ -37,6 +37,22 @@ export interface MemberItem {
   disabled_at: string | null;
 }
 
+export interface AdminGroupItem {
+  scope_id: string;
+  platform: string;
+  tenant_id: string;
+  group_id: string;
+  enabled: boolean;
+  admin_source: string;
+  consent_state: string;
+  active_count: number;
+  candidate_count: number;
+  archived_count: number;
+  last_activity_at: string | null;
+  created_at: string;
+  disabled_at: string | null;
+}
+
 export interface Capabilities {
   webui: number;
   write: boolean;
@@ -173,6 +189,14 @@ export const api = {
     write(`v1/admin/members/${encodeURIComponent(id)}/revoke`, { nonce }),
   adminMemberClear: (id: string, nonce: string) =>
     write(`v1/admin/members/${encodeURIComponent(id)}/clear`, { nonce }),
+  adminGroups: () =>
+    apiGet("v1/admin/groups") as Promise<{ items: AdminGroupItem[] }>,
+  adminGroupClear: (id: string, nonce: string) =>
+    write(`v1/admin/groups/${encodeURIComponent(id)}/clear`, { nonce }),
+  importGroupPreview: (params: Record<string, unknown>, payload: unknown) =>
+    write("v1/import/preview", { ...params, payload }) as Promise<Record<string, unknown>>,
+  importGroup: (params: Record<string, unknown>, payload: unknown) =>
+    write("v1/import", { ...params, payload }) as Promise<Record<string, unknown>>,
   createBackup: () => write("v1/maintenance/backup", { confirm: true }),
   reindex: () => write("v1/maintenance/reindex", { confirm: true }),
   restoreBackup: (body: Record<string, unknown>, nonce?: string) =>

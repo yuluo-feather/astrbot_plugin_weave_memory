@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
+import { onBeforeRouteLeave, useRouter } from "vue-router";
 import {
   api,
   requestNonce,
@@ -9,6 +10,7 @@ import {
 import { state } from "../store";
 import { notify, reportError } from "../toast";
 
+const router = useRouter();
 const groups = ref<SettingsGroup[]>([]);
 const schema = ref<SettingsItem[]>([]);
 const current = ref<Record<string, unknown>>({});
@@ -27,6 +29,8 @@ const restoreId = ref("");
 const restoreMode = ref("merge");
 const restoreDry = ref<Record<string, unknown> | null>(null);
 const restoreReady = ref(false);
+const leaveOpen = ref(false);
+const pendingPath = ref("");
 
 const restoreModeOptions = [
   { title: "合并恢复（推荐）：保留现有记忆，补回备份中缺失的内容", value: "merge" },
@@ -389,6 +393,26 @@ async function confirmRestore(): Promise<void> {
   }
 }
 
+onBeforeRouteLeave((to) => {
+  if (!dirty.value.size) return true;
+  pendingPath.value = to.fullPath;
+  leaveOpen.value = true;
+  return false;
+});
+
+function discardAndLeave(): void {
+  const target = pendingPath.value;
+  discardChanges();
+  leaveOpen.value = false;
+  pendingPath.value = "";
+  if (target) void router.push(target);
+}
+
+function stayOnPage(): void {
+  leaveOpen.value = false;
+  pendingPath.value = "";
+}
+
 onMounted(load);
 </script>
 
@@ -630,6 +654,20 @@ onMounted(load);
         </v-card>
       </v-col>
     </v-row>
+
+    <v-dialog v-model="leaveOpen" max-width="420">
+      <v-card>
+        <v-card-title>有未保存的设置修改</v-card-title>
+        <v-card-text>
+          还有 {{ dirtyCount }} 项修改尚未保存。离开后这些修改会丢失，确定要离开吗？
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" @click="stayOnPage">继续编辑</v-btn>
+          <v-btn color="error" @click="discardAndLeave">放弃并离开</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 

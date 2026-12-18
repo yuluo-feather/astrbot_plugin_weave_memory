@@ -10,6 +10,13 @@ const payload = ref<Record<string, unknown> | null>(null);
 const loading = ref(false);
 const error = ref("");
 const copied = ref(false);
+const importFileName = ref("");
+const importPayload = ref<unknown>(null);
+const importPreview = ref<Record<string, unknown> | null>(null);
+const importResult = ref<Record<string, unknown> | null>(null);
+const importError = ref("");
+const importBusy = ref(false);
+const importInputKey = ref(0);
 
 const bound = computed(() => Boolean(state.capabilities?.bound));
 const isAdmin = computed(() => Boolean(state.capabilities?.admin));
@@ -111,7 +118,89 @@ async function copyJson(): Promise<void> {
   window.setTimeout(() => { copied.value = false; }, 1800);
 }
 
-watch([mode, includeAll, () => group.value?.scope_id], () => { void load(); });
+const importEntries = computed(() => {
+  const source = (importResult.value ?? importPreview.value)?.entries;
+  return Array.isArray(source) ? source as Record<string, unknown>[] : [];
+});
+
+function resetImport(): void {
+  importFileName.value = "";
+  importPayload.value = null;
+  importPreview.value = null;
+  importResult.value = null;
+  importError.value = "";
+  importInputKey.value += 1;
+}
+
+function onImportFile(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0] ?? null;
+  importFileName.value = "";
+  importPayload.value = null;
+  importPreview.value = null;
+  importResult.value = null;
+  importError.value = "";
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    importError.value = "导入文件不能超过 5 MiB";
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result ?? ""));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("not object");
+      }
+      importPayload.value = parsed;
+      importFileName.value = file.name;
+    } catch {
+      importError.value = "文件不是合法的 JSON 导出";
+      importPayload.value = null;
+    }
+  };
+  reader.onerror = () => { importError.value = "读取文件失败"; };
+  reader.readAsText(file, "utf-8");
+}
+
+async function previewImport(): Promise<void> {
+  if (!group.value || !importPayload.value) return;
+  importBusy.value = true;
+  importError.value = "";
+  try {
+    importPreview.value = await api.importGroupPreview(
+      groupParams(group.value), importPayload.value,
+    );
+    importResult.value = null;
+  } catch (err) {
+    importPreview.value = null;
+    importError.value = String(err);
+  } finally {
+    importBusy.value = false;
+  }
+}
+
+async function confirmImport(): Promise<void> {
+  if (!group.value || !importPayload.value || !importPreview.value) return;
+  importBusy.value = true;
+  importError.value = "";
+  try {
+    importResult.value = await api.importGroup(
+      groupParams(group.value), importPayload.value,
+    );
+    const summary = importResult.value;
+    notify(`导入完成：新增 ${String(summary.imported ?? 0)} 条，跳过 ${String(summary.skipped ?? 0)} 条`);
+  } catch (err) {
+    importError.value = String(err);
+  } finally {
+    importBusy.value = false;
+  }
+}
+
+watch([mode, includeAll, () => group.value?.scope_id], () => {
+  resetImport();
+  void load();
+});
 onMounted(() => { void loadBase(); void load(); });
 </script>
 
@@ -151,7 +240,13 @@ onMounted(() => { void loadBase(); void load(); });
           />
         </div>
         <div class="text-caption text-medium-emphasis mt-2">
-          个人导出只导出绑定账号自己的数据；群导出仅管理员可用，要求该群已开启共享记忆。导出范围不受当前列表筛选影响。
+          <template v-if="mode === 'personal'">
+            导出范围：当前绑定账号的个人作用域{{ includeAll ? "（含已归档等非 ACTIVE 状态元数据）" : "中的 ACTIVE 记忆" }}；不受任何列表筛选影响。
+          </template>
+          <template v-else>
+            导出范围：所选群作用域{{ includeAll ? "（含其他状态元数据）" : "中的 ACTIVE 记忆" }}；仅管理员可用，要求该群已开启共享记忆。
+          </template>
+          文件可能包含正文，请妥善保管。
         </div>
       </v-card-text>
     </v-card>
@@ -206,6 +301,85 @@ onMounted(() => { void loadBase(); void load(); });
           </div>
         </v-card-text>
       </v-card>
+
+      <v-card v-if="mode === 'group' && isAdmin" class="weave-panel mt-4">
+        <v-card-title>群导入（先预检，再确认写入）</v-card-title>
+        <v-card-text>
+          <p class="text-caption text-medium-emphasis mb-3">
+            选择一份织忆导出的 JSON 文件：先执行预检查看将新建、跳过与冲突的条目，确认后再写入所选群作用域。
+            写入走导入任务与 ledger-first 审计；个人导入请在私聊使用 <code>/织忆 导入</code> 命令。
+          </p>
+          <div class="d-flex flex-wrap align-center ga-3">
+            <input
+              :key="importInputKey"
+              type="file"
+              accept=".json,application/json"
+              class="file-input"
+              :disabled="importBusy"
+              @change="onImportFile"
+            />
+            <v-chip v-if="importFileName" size="small" variant="tonal">{{ importFileName }}</v-chip>
+            <v-btn
+              variant="tonal"
+              :disabled="!importPayload || importBusy"
+              :loading="importBusy && !importPreview"
+              @click="previewImport"
+            >预检</v-btn>
+            <v-btn
+              color="primary"
+              :disabled="!importPreview || !importPayload || importBusy"
+              :loading="importBusy && !!importPreview"
+              @click="confirmImport"
+            >确认导入</v-btn>
+          </div>
+          <v-alert v-if="importError" type="error" variant="tonal" density="compact" class="mt-3">
+            {{ importError }}
+          </v-alert>
+          <template v-if="importPreview">
+            <v-alert type="info" variant="tonal" density="compact" class="mt-3">
+              预检结果：共 {{ String(importPreview.total ?? 0) }} 条，预计新增
+              {{ String(importPreview.imported ?? 0) }} 条，仅元数据
+              {{ String(importPreview.metadata_only ?? 0) }} 条，跳过
+              {{ String(importPreview.skipped ?? 0) }} 条，冲突
+              {{ String(importPreview.conflicts ?? 0) }} 条，失败
+              {{ String(importPreview.failed ?? 0) }} 条。确认导入前不会写入数据。
+            </v-alert>
+          </template>
+          <template v-if="importResult">
+            <v-alert
+              :type="Number(importResult.failed ?? 0) > 0 ? 'warning' : 'success'"
+              variant="tonal"
+              density="compact"
+              class="mt-2"
+            >
+              导入任务 {{ String(importResult.job_id ?? "—") }}：新增
+              {{ String(importResult.imported ?? 0) }} 条，跳过
+              {{ String(importResult.skipped ?? 0) }} 条，冲突
+              {{ String(importResult.conflicts ?? 0) }} 条，失败
+              {{ String(importResult.failed ?? 0) }} 条。
+            </v-alert>
+          </template>
+          <div v-if="importEntries.length" class="weave-table-wrap mt-3">
+            <v-table density="compact">
+              <thead>
+                <tr><th>#</th><th>来源记忆</th><th>结果</th><th>原因</th><th>新记忆 ID</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="entry in importEntries.slice(0, 50)" :key="String(entry.index)">
+                  <td>{{ String(entry.index ?? "") }}</td>
+                  <td>{{ String(entry.source_memory_id ?? "—") }}</td>
+                  <td>{{ String(entry.outcome ?? "") }}</td>
+                  <td>{{ String(entry.reason ?? "") || "—" }}</td>
+                  <td>{{ String(entry.memory_id ?? "") || "—" }}</td>
+                </tr>
+              </tbody>
+            </v-table>
+            <div v-if="importEntries.length > 50" class="text-caption text-medium-emphasis mt-1">
+              仅显示前 50 条，共 {{ importEntries.length }} 条。
+            </div>
+          </div>
+        </v-card-text>
+      </v-card>
     </template>
   </div>
 </template>
@@ -215,4 +389,5 @@ onMounted(() => { void loadBase(); void load(); });
 .group-picker { min-width: 260px; max-width: 420px; }
 .stat-label { color: var(--weave-muted); font-size: 12px; }
 .stat-value { color: var(--weave-text-strong); font-size: 26px; font-weight: 700; margin-top: 4px; }
+.file-input { font-size: 12px; max-width: 260px; }
 </style>

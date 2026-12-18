@@ -167,7 +167,9 @@ AstrBot 插件详情页提供「织忆控制台」：总览、记忆浏览（含
 | `GET /v1/personal/export` | 当前绑定成员的个人导出（`all=1` 附带其他状态元数据） |
 | `GET /v1/admin/members` | 管理员查看成员个人作用域状态、计数与授权状态（默认不含正文） |
 | `GET /v1/admin/members/<id>/memories` | 管理员只读查看成员主动记忆（需开启 `api_admin_view_member_memories`，默认关闭） |
-| `POST /v1/admin/members/<id>/revoke`、`/clear` | 管理员撤销成员授权 / 清空成员记忆（CSRF + 一次性 nonce） |
+| `POST /v1/admin/members/<id>/revoke`、`/clear` | 管理员撤销成员授权 / 清空成员记忆（CSRF + 一次性 nonce；清空前自动备份） |
+| `GET /v1/admin/groups`、`POST /v1/admin/groups/<id>/clear` | 管理员查看/清空群作用域记忆（nonce；清空前自动备份） |
+| `POST /v1/import/preview` | 群管理员导入预检（强制 dry-run；确认后调用 `POST /v1/import`） |
 
 - 只读端点要求 dashboard 登录用户名；配置 `api_admin_usernames` 后只允许名单内用户。由于 AstrBot Dashboard username 无法映射为目标群成员，部署时建议配置非空白名单，限制群共享记忆正文读取。
 - `GET /v1/export` 与 `POST /v1/import` 是管理 API 的读写正文入口：必须显式配置非空 `api_admin_usernames` 且用户命中（fail-closed），只支持群作用域，要求群 `enabled=1` 且 `group_memory=GRANTED`；个人 scope 一律拒绝。

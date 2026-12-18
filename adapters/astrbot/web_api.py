@@ -298,6 +298,8 @@ class AstrBotManagementApi:
                  "Weave maintenance status")
         register(f"{prefix}/export", self.h_export, ["GET"], "Weave group export")
         register(f"{prefix}/import", self.h_import, ["POST"], "Weave group import")
+        register(f"{prefix}/import/preview", self.h_import_preview, ["POST"],
+                 "Weave group import preview")
         register(f"{prefix}/maintenance/backups", self.h_maintenance_backups, ["GET"],
                  "List Weave backups")
         register(f"{prefix}/maintenance/backup", self.h_maintenance_backup, ["POST"],
@@ -340,6 +342,10 @@ class AstrBotManagementApi:
                  ["POST"], "Weave admin revoke member consent")
         register(f"{prefix}/admin/members/<id>/clear", self.h_admin_member_clear,
                  ["POST"], "Weave admin clear member memories")
+        register(f"{prefix}/admin/groups", self.h_admin_groups, ["GET"],
+                 "Weave admin group list")
+        register(f"{prefix}/admin/groups/<id>/clear", self.h_admin_group_clear,
+                 ["POST"], "Weave admin clear group memories")
         return True
 
     # ---- instance read ----
@@ -621,10 +627,23 @@ class AstrBotManagementApi:
             )
         return await self._run_admin(operation)
 
-    async def h_import(self) -> object:
+    async def _import_group(self, *, force_dry_run: bool | None = None) -> object:
         async def operation(username: str) -> object:
-            platform, tenant_id, group_id = self._group_args()
-            body = await self._proxy().json(default=None)
+            raw_body = await self._proxy().json(default=None)
+            if raw_body is None:
+                raise ValidationError("request body must be a JSON export")
+            if (
+                isinstance(raw_body, Mapping)
+                and "payload" in raw_body
+                and "platform" in raw_body
+            ):
+                platform = raw_body.get("platform")
+                tenant_id = raw_body.get("tenant_id")
+                group_id = raw_body.get("group_id")
+                body = raw_body.get("payload")
+            else:
+                platform, tenant_id, group_id = self._group_args()
+                body = raw_body
             if body is None:
                 raise ValidationError("request body must be a JSON export")
             try:
@@ -639,12 +658,21 @@ class AstrBotManagementApi:
                 raise ValidationError(
                     f"an export may be at most {IMPORT_MAX_FILE_BYTES // (1024 * 1024)} MiB",
                 )
+            dry_run = (
+                force_dry_run if force_dry_run is not None
+                else self._flag(self._query("dry_run"))
+            )
             return await self._service.import_group_payload(
                 platform=platform, tenant_id=tenant_id, group_id=group_id,
-                username=username, payload=body,
-                dry_run=self._flag(self._query("dry_run")),
+                username=username, payload=body, dry_run=dry_run,
             )
         return await self._run_admin(operation)
+
+    async def h_import(self) -> object:
+        return await self._import_group()
+
+    async def h_import_preview(self) -> object:
+        return await self._import_group(force_dry_run=True)
 
     async def h_maintenance_backups(self) -> object:
         return await self._run_admin(
@@ -891,6 +919,24 @@ class AstrBotManagementApi:
                 username, body, action="admin.member.revoke", target=id,
             )
             return self._service.revoke_personal_member(
+                scope_id=id, username=username,
+            )
+        return await self._run_admin(operation)
+
+    async def h_admin_groups(self) -> object:
+        def operation(_username: str) -> object:
+            return self._service.list_admin_groups()
+        return await self._run_admin(operation)
+
+    async def h_admin_group_clear(self, id: str) -> object:
+        async def operation(username: str) -> object:
+            self._require_webui()
+            body = await self._body()
+            self._require_csrf(username, body)
+            self._consume_nonce(
+                username, body, action="admin.group.clear", target=id,
+            )
+            return await self._service.clear_admin_group(
                 scope_id=id, username=username,
             )
         return await self._run_admin(operation)
