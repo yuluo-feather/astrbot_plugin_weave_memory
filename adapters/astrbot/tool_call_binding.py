@@ -15,6 +15,18 @@ _TOOL_HANDLERS = {
 }
 
 
+def _unwrap_handler_owner(tool: Any) -> Any:
+    """Follow host permission proxies until the tool exposing the handler."""
+    seen: set[int] = set()
+    current = tool
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if getattr(current, "handler", None) is not None:
+            return current
+        current = getattr(current, "_wrapped", None)
+    return tool
+
+
 class AstrBotToolCallBinding:
     """Verify handler ownership using AstrBot's loaded FunctionTool contract."""
 
@@ -27,9 +39,6 @@ class AstrBotToolCallBinding:
 
     def bind_tool_start(self, event: Any, tool: Any, tool_args: Any) -> None:
         event.set_extra(_ACTIVE_KEY, None)
-        name = getattr(tool, "name", None)
-        if not isinstance(name, str) or name not in _TOOL_HANDLERS:
-            return
         if not isinstance(tool_args, dict):
             return
 
@@ -40,8 +49,13 @@ class AstrBotToolCallBinding:
             if self._plugin_name not in enabled_plugins:
                 return
 
-        handler = getattr(tool, "handler", None)
-        handler_module_path = getattr(tool, "handler_module_path", None)
+        owner = _unwrap_handler_owner(tool)
+        name = getattr(owner, "name", None)
+        if not isinstance(name, str) or name not in _TOOL_HANDLERS:
+            return
+
+        handler = getattr(owner, "handler", None)
+        handler_module_path = getattr(owner, "handler_module_path", None)
         if handler_module_path != self._plugin_module:
             return
         if not isinstance(handler, partial) or not handler.args:

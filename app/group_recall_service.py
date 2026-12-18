@@ -14,6 +14,7 @@ from .consent_service import ConsentService, GroupConsentType
 from .recall_service import (
     MemoryContext,
     RecallTrace,
+    bounded_recall_query,
     query_hash,
     select_with_budget,
     write_recall_diagnostics,
@@ -65,8 +66,9 @@ class GroupRecallService:
     ) -> tuple[tuple[MemoryEntity, ...], RecallTrace]:
         self._require_readable(scope)
         now = self._clock.now()
+        search_query = bounded_recall_query(query)
         diagnostics = self._index.search_diagnostics(
-            query, scope_id=scope.id, subject_id=scope.identity.subject_id,
+            search_query, scope_id=scope.id, subject_id=scope.identity.subject_id,
             limit=100, scope_type="GROUP",
         )
         diagnostic_items: list[dict[str, object]] = []
@@ -86,7 +88,7 @@ class GroupRecallService:
                 "bm25_score": candidate.score, "filter_reason": reason,
             })
         memory_ids = self._index.search(
-            query, scope_id=scope.id, subject_id=scope.identity.subject_id,
+            search_query, scope_id=scope.id, subject_id=scope.identity.subject_id,
             limit=limit, at=now, scope_type="GROUP",
         )
         memories: list[MemoryEntity] = []

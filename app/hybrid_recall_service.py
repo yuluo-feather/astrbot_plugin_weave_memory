@@ -33,6 +33,7 @@ from ..core.ports import (
 from ..core.retrieval import FusedCandidate, reciprocal_rank_fusion
 from .consent_service import ConsentService, GroupConsentType, PersonalConsentType
 from .provider_policy import ProviderPolicy
+from .recall_service import bounded_recall_query
 from .write_coordinator import WriteCoordinator
 
 logger = logging.getLogger(__name__)
@@ -119,14 +120,15 @@ class HybridRecallService:
             raise ValidationError("hybrid recall scope type does not match")
         self._consent.require(scope, self._consent_type)
         now = self._clock.now()
+        search_query = bounded_recall_query(query)
         total_started = monotonic()
         classify_started = monotonic()
-        classification = classify(query, mode=self._classifier_mode)
+        classification = classify(search_query, mode=self._classifier_mode)
         classify_ms = int((monotonic() - classify_started) * 1000)
 
         fts_started = monotonic()
         fts_candidates = self._index.search_diagnostics(
-            query, scope_id=scope.id, subject_id=scope.identity.subject_id,
+            search_query, scope_id=scope.id, subject_id=scope.identity.subject_id,
             limit=100, scope_type=scope.identity.scope_type.value,
         )
         fts_ms = int((monotonic() - fts_started) * 1000)
@@ -163,7 +165,7 @@ class HybridRecallService:
                 vector_started = monotonic()
                 try:
                     query_vector = await self._provider.embed_query(
-                        query, scope_type=scope.identity.scope_type.value,
+                        search_query, scope_type=scope.identity.scope_type.value,
                         scope_id=scope.id,
                     )
                     vector_candidates = self._vector.search_diagnostics(
@@ -200,7 +202,7 @@ class HybridRecallService:
             ]
 
         tag_memories = self._store.list_active_by_tag_text(
-            query, scope_id=scope.id,
+            search_query, scope_id=scope.id,
             subject_id=scope.identity.subject_id, limit=self._tag_limit,
             at=now,
         )
@@ -210,7 +212,7 @@ class HybridRecallService:
         time_items: list[ChannelCandidate] = []
         time_ids: list[str] = []
         if classification.query_type is not None and classification.query_type.value == "TEMPORAL":
-            intent = parse_time_intent(query, now=now)
+            intent = parse_time_intent(search_query, now=now)
             if intent is not None:
                 time_memories = self._store.list_active_in_window(
                     intent.start, intent.end, scope_id=scope.id,
@@ -314,7 +316,7 @@ class HybridRecallService:
                         for memory in head
                     )
                     scores = await asyncio.wait_for(
-                        self._rerank.rerank(query, documents, len(documents)),
+                        self._rerank.rerank(search_query, documents, len(documents)),
                         timeout=self._rerank_timeout,
                     )
                     by_index = {index: score for index, score in scores}

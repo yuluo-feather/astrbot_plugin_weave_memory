@@ -21,6 +21,19 @@ def query_hash(query: str) -> str:
     return sha256(query.encode("utf-8")).hexdigest()
 
 
+_FTS_QUERY_MAX_CHARS = 256
+
+
+def bounded_recall_query(query: str) -> str:
+    """Keep retrieval queries within the FTS input contract without losing tails."""
+    text = query.strip()
+    if len(text) <= _FTS_QUERY_MAX_CHARS:
+        return text
+    head = _FTS_QUERY_MAX_CHARS // 2 - 1
+    tail = _FTS_QUERY_MAX_CHARS - head - 1
+    return f"{text[:head]} {text[-tail:]}"
+
+
 def estimate_tokens(text: str) -> int:
     """Provider-neutral estimate including CJK, word runs and punctuation.
 
@@ -181,8 +194,9 @@ class RecallService:
     ) -> tuple[tuple[MemoryEntity, ...], RecallTrace]:
         self._consent.require(scope, PersonalConsentType.PERSONAL_MEMORY)
         now = self._clock.now()
+        search_query = bounded_recall_query(query)
         diagnostics = self._index.search_diagnostics(
-            query, scope_id=scope.id, subject_id=scope.identity.subject_id,
+            search_query, scope_id=scope.id, subject_id=scope.identity.subject_id,
             limit=100, scope_type=scope.identity.scope_type.value,
         )
         diagnostic_items: list[dict[str, object]] = []
@@ -204,7 +218,7 @@ class RecallService:
                 "filter_reason": reason,
             })
         memory_ids = self._index.search(
-            query, scope_id=scope.id, subject_id=scope.identity.subject_id,
+            search_query, scope_id=scope.id, subject_id=scope.identity.subject_id,
             limit=limit, at=now,
         )
         memories: list[MemoryEntity] = []
