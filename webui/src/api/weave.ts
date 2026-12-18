@@ -21,10 +21,27 @@ export interface GroupItem {
   active_count: number;
 }
 
+export interface MemberItem {
+  scope_id: string;
+  platform: string;
+  tenant_id: string;
+  subject_id: string;
+  enabled: boolean;
+  consent_state: string;
+  consent_source: string;
+  active_count: number;
+  candidate_count: number;
+  archived_count: number;
+  last_activity_at: string | null;
+  created_at: string;
+  disabled_at: string | null;
+}
+
 export interface Capabilities {
   webui: number;
   write: boolean;
   admin: boolean;
+  view_member_memories: boolean;
   personal: boolean;
   bound: boolean;
   csrf_required: boolean;
@@ -140,6 +157,22 @@ export const api = {
     write(`v1/personal/candidates/${encodeURIComponent(id)}/reject`, {
       expected_revision: revision, reason,
     }),
+  personalExport: (includeAll = false) =>
+    apiGet("v1/personal/export", includeAll ? { all: "1" } : undefined) as Promise<Record<string, unknown>>,
+  groupExport: (params: Record<string, unknown>, includeAll = false) =>
+    apiGet("v1/export", {
+      ...params, ...(includeAll ? { all: "1" } : {}),
+    }) as Promise<Record<string, unknown>>,
+  adminMembers: () =>
+    apiGet("v1/admin/members") as Promise<{ items: MemberItem[] }>,
+  adminMemberMemories: (id: string, params: Record<string, unknown> = {}) =>
+    apiGet(`v1/admin/members/${encodeURIComponent(id)}/memories`, params) as Promise<{
+      items: MemoryItem[]; total: number; next_cursor: string | null;
+    }>,
+  adminMemberRevoke: (id: string, nonce: string) =>
+    write(`v1/admin/members/${encodeURIComponent(id)}/revoke`, { nonce }),
+  adminMemberClear: (id: string, nonce: string) =>
+    write(`v1/admin/members/${encodeURIComponent(id)}/clear`, { nonce }),
   createBackup: () => write("v1/maintenance/backup", { confirm: true }),
   reindex: () => write("v1/maintenance/reindex", { confirm: true }),
   restoreBackup: (body: Record<string, unknown>, nonce?: string) =>

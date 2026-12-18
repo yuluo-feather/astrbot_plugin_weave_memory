@@ -2,7 +2,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from data.plugins.astrbot_plugin_weave_memory.app.webui_security import WebUiSecurity
-from data.plugins.astrbot_plugin_weave_memory.core.errors import AuthorizationDenied
+from data.plugins.astrbot_plugin_weave_memory.core.errors import (
+    AuthorizationDenied,
+    ValidationError,
+)
 
 
 class FakeClock:
@@ -61,6 +64,13 @@ def test_nonce_rejects_wrong_action_or_target():
         security.consume_nonce("admin", action="restore", target="m-2", nonce=nonce)
     # A mismatched attempt must not burn the nonce for its real target.
     security.consume_nonce("admin", action="restore", target="m-1", nonce=nonce)
+
+
+def test_nonce_rejects_unknown_action():
+    clock = FakeClock()
+    security = WebUiSecurity(clock)
+    with pytest.raises(ValidationError):
+        security.issue_nonce("admin", action="arbitrary", target="x")
 
 
 def test_nonce_expires_after_two_minutes():

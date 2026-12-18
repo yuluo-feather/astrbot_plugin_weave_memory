@@ -113,6 +113,22 @@ class FakeService:
         self.calls.append(("reindex", {}))
         return {"rebuilt": True, "documents": 1}
 
+    def list_personal_members(self):
+        self.calls.append(("list_personal_members", {}))
+        return {"items": [{"scope_id": "p1", "subject_id": "u1"}]}
+
+    def personal_member_memories(self, **kwargs):
+        self.calls.append(("personal_member_memories", kwargs))
+        return {"items": [{"id": "m1", "content": "secret"}], "total": 1, "next_cursor": None}
+
+    def revoke_personal_member(self, **kwargs):
+        self.calls.append(("revoke_personal_member", kwargs))
+        return {"scope_id": kwargs["scope_id"], "revoked": True, "consent_state": "REVOKED"}
+
+    async def clear_personal_member(self, **kwargs):
+        self.calls.append(("clear_personal_member", kwargs))
+        return {"scope_id": kwargs["scope_id"], "cleared": True, "deleted_count": 1}
+
 
 class FakeGroupPersonal:
     member_opt_in_required = False
@@ -123,7 +139,7 @@ class FakeGroupPersonal:
 
 def make_api(*, username="admin", query=None, body=None,
              admin_usernames=(), group_personal_service=None,
-             nonce_for=None, csrf=True):
+             nonce_for=None, csrf=True, view_member_memories=False):
     request_body = dict(body or {})
     security = WebUiSecurity(FakeClock())
     if csrf:
@@ -141,6 +157,7 @@ def make_api(*, username="admin", query=None, body=None,
         group_personal_service=group_personal_service,
         security=security,
         request_provider=lambda: request,
+        view_member_memories=lambda: view_member_memories,
     )
     return api, service
 
@@ -149,7 +166,7 @@ def test_register_all_management_routes():
     api, _ = make_api()
     context = FakeContext()
     assert api.register(context) is True
-    assert len(context.routes) == 39
+    assert len(context.routes) == 44
     routes = {route: methods for route, _, methods, _ in context.routes}
     assert routes["/astrbot_plugin_weave_memory/v1/overview"] == ["GET"]
     assert routes["/astrbot_plugin_weave_memory/v1/retrieval/debug"] == ["POST"]
@@ -158,6 +175,98 @@ def test_register_all_management_routes():
     assert "/astrbot_plugin_weave_memory/v1/memories/<id>" in routes
     assert "/astrbot_plugin_weave_memory/v1/memories/<id>/history" in routes
     assert api.register(object()) is False
+
+
+def test_personal_export_endpoint_uses_binding_and_all_flag():
+    class PersonalExportStub:
+        def export_personal(self, scope, *, include_all=False):
+            return {"schema_version": "weave-memory-export-v2", "scope": scope,
+                    "include_all": include_all}
+
+    class BindingStub:
+        def require(self, username):
+            return {"username": username}
+
+    class ScopesStub:
+        def find(self, identity):
+            return "personal-scope-1"
+
+        def is_enabled(self, scope):
+            return True
+
+    request = FakeRequest(username="admin", query={"all": "1"})
+    security = WebUiSecurity(FakeClock())
+    api = AstrBotManagementApi(
+        FakeService(),
+        personal_service=PersonalExportStub(),
+        identity_binding=BindingStub(),
+        personal_scopes=ScopesStub(),
+        security=security,
+        request_provider=lambda: request,
+    )
+    result = asyncio.run(api.h_personal_export())
+    assert result["status"] == "ok"
+    assert result["data"]["scope"] == "personal-scope-1"
+    assert result["data"]["include_all"] is True
+
+
+def test_admin_member_governance_routes_and_view_gate():
+    api, service = make_api(username="admin")
+    payload, status = asyncio.run(api.h_admin_members())
+    assert status == 403
+    assert payload["error"] == "AuthorizationDenied"
+
+    api, service = make_api(
+        username="admin", admin_usernames=("admin",),
+        view_member_memories=False,
+    )
+    result = asyncio.run(api.h_admin_members())
+    assert result["status"] == "ok"
+    assert result["data"]["items"][0]["scope_id"] == "p1"
+    denied, status = asyncio.run(api.h_admin_member_memories("p1"))
+    assert status == 403
+    assert denied["error"] == "AuthorizationDenied"
+    caps = asyncio.run(api.h_capabilities())
+    assert caps["data"]["view_member_memories"] is False
+    assert "admin.member.clear" in caps["data"]["nonce_required"]
+
+    api, service = make_api(
+        username="admin", admin_usernames=("admin",),
+        view_member_memories=True,
+    )
+    result = asyncio.run(api.h_admin_member_memories("p1"))
+    assert result["status"] == "ok"
+    assert result["data"]["items"][0]["content"] == "secret"
+    caps = asyncio.run(api.h_capabilities())
+    assert caps["data"]["view_member_memories"] is True
+
+
+def test_admin_member_revoke_and_clear_require_nonce_and_csrf():
+    api, service = make_api(
+        username="admin", admin_usernames=("admin",),
+        body={}, csrf=False,
+    )
+    payload, status = asyncio.run(api.h_admin_member_revoke("p1"))
+    assert status == 403
+    assert service.calls == []
+
+    api, service = make_api(
+        username="admin", admin_usernames=("admin",),
+        body={}, nonce_for=("admin.member.revoke", "p1"),
+    )
+    result = asyncio.run(api.h_admin_member_revoke("p1"))
+    assert result["status"] == "ok"
+    assert result["data"]["revoked"] is True
+    assert service.calls[-1][0] == "revoke_personal_member"
+
+    api, service = make_api(
+        username="admin", admin_usernames=("admin",),
+        body={}, nonce_for=("admin.member.clear", "p1"),
+    )
+    result = asyncio.run(api.h_admin_member_clear("p1"))
+    assert result["status"] == "ok"
+    assert result["data"]["cleared"] is True
+    assert service.calls[-1][0] == "clear_personal_member"
 
 
 def test_import_export_fail_closed_without_admin_whitelist():

@@ -775,6 +775,9 @@ class WeaveMemoryPlugin(Star):
                 group_max_memories=self._config_non_negative_int(
                     "group_max_memories", 2,
                 ),
+                lifecycle=lifecycle,
+                ids=ids,
+                clock=clock,
             )
             webui_security = WebUiSecurity(clock)
             settings_writer = SettingsWriteService(
@@ -795,6 +798,9 @@ class WeaveMemoryPlugin(Star):
                 security=webui_security,
                 settings_provider=self._settings_snapshot,
                 webui_enabled=lambda: self._config_bool("webui_enabled", True),
+                view_member_memories=lambda: self._config_bool(
+                    "api_admin_view_member_memories", False,
+                ),
             )
             try:
                 registered = management_api.register(self.context)

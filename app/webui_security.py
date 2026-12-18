@@ -12,11 +12,15 @@ import secrets
 import threading
 from datetime import datetime, timedelta
 
-from ..core.errors import AuthorizationDenied
+from ..core.errors import AuthorizationDenied, ValidationError
 from ..core.ports import Clock
 
 _TOKEN_TTL = timedelta(minutes=5)
 _NONCE_TTL = timedelta(minutes=2)
+# Single source shared with the API capabilities payload.
+NONCE_ACTIONS: tuple[str, ...] = (
+    "purge", "restore", "settings", "admin.member.revoke", "admin.member.clear",
+)
 
 
 class WebUiSecurity:
@@ -66,6 +70,8 @@ class WebUiSecurity:
             raise AuthorizationDenied("csrf token does not belong to this user")
 
     def issue_nonce(self, username: str, *, action: str, target: str) -> dict[str, object]:
+        if action not in NONCE_ACTIONS:
+            raise ValidationError("unknown nonce action")
         now = self._now()
         nonce = secrets.token_urlsafe(24)
         expires_at = now + self._nonce_ttl

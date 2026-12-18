@@ -112,7 +112,7 @@ AstrBot 插件详情页提供「织忆控制台」：总览、记忆浏览（含
 
 写操作只开放群作用域：新建、编辑（新 revision，乐观锁）、软删除、恢复、彻底删除；Settings 可写但密钥类只读，重要项需一次性确认；备份/恢复/重建索引与全部写端点要求非空 `api_admin_usernames` 白名单，并校验 CSRF token，危险操作另需一次性 nonce。
 
-个人作用域只开放给已绑定账号：先私聊发送 `/织忆 绑定` 获取 6 位绑定码，在控制台完成绑定后，才能查看、编辑、软删除/恢复自己的个人记忆与确认候选；管理员不能查看他人个人记忆。未绑定一律拒绝。
+个人作用域只开放给已绑定账号：先私聊发送 `/织忆 绑定` 获取 6 位绑定码，在控制台完成绑定后，才能查看、编辑、软删除/恢复自己的个人记忆与确认候选。管理员默认只能在「成员记忆」页看到成员状态与计数，并可撤销授权或清空；成员正文只读查看由 `api_admin_view_member_memories`（默认 `false`）显式开启，管理员不能编辑他人个人记忆。未绑定一律拒绝。
 
 ### 群共享记忆（仅群聊生效）
 
@@ -164,6 +164,10 @@ AstrBot 插件详情页提供「织忆控制台」：总览、记忆浏览（含
 | `POST /v1/settings` | 经白名单校验的设置写入；密钥类拒绝，重要项需 nonce |
 | `GET/POST /v1/webui/binding`、`/binding/unbind` | Dashboard 账号与平台身份绑定 |
 | `/v1/personal/memories*`、`/v1/personal/candidates*` | 个人 scope 读写与候选确认；仅限已绑定本人 |
+| `GET /v1/personal/export` | 当前绑定成员的个人导出（`all=1` 附带其他状态元数据） |
+| `GET /v1/admin/members` | 管理员查看成员个人作用域状态、计数与授权状态（默认不含正文） |
+| `GET /v1/admin/members/<id>/memories` | 管理员只读查看成员主动记忆（需开启 `api_admin_view_member_memories`，默认关闭） |
+| `POST /v1/admin/members/<id>/revoke`、`/clear` | 管理员撤销成员授权 / 清空成员记忆（CSRF + 一次性 nonce） |
 
 - 只读端点要求 dashboard 登录用户名；配置 `api_admin_usernames` 后只允许名单内用户。由于 AstrBot Dashboard username 无法映射为目标群成员，部署时建议配置非空白名单，限制群共享记忆正文读取。
 - `GET /v1/export` 与 `POST /v1/import` 是管理 API 的读写正文入口：必须显式配置非空 `api_admin_usernames` 且用户命中（fail-closed），只支持群作用域，要求群 `enabled=1` 且 `group_memory=GRANTED`；个人 scope 一律拒绝。

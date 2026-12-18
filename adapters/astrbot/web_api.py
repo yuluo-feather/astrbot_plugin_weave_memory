@@ -18,6 +18,7 @@ from typing import Any
 
 from ...app.import_service import IMPORT_MAX_FILE_BYTES
 from ...app.management_service import ManagementService
+from ...app.webui_security import NONCE_ACTIONS
 from ...core.errors import (
     AuthorizationDenied,
     Conflict,
@@ -98,6 +99,7 @@ class AstrBotManagementApi:
                  security: Any | None = None,
                  settings_provider: Callable[[], Mapping[str, object]] | None = None,
                  webui_enabled: Callable[[], bool] | None = None,
+                 view_member_memories: Callable[[], bool] | None = None,
                  request_provider: Callable[[], Any] | None = None) -> None:
         self._service = service
         self._admin_usernames = tuple(admin_usernames)
@@ -111,6 +113,7 @@ class AstrBotManagementApi:
         self._security = security
         self._settings_provider = settings_provider
         self._webui_enabled = webui_enabled or (lambda: True)
+        self._view_member_memories = view_member_memories or (lambda: False)
         self._request_provider = request_provider
 
     def _proxy(self) -> Any:
@@ -137,6 +140,9 @@ class AstrBotManagementApi:
     def _require_webui(self) -> None:
         if not self._webui_enabled():
             raise AuthorizationDenied("webui is disabled")
+
+    def _is_admin(self, username: str) -> bool:
+        return bool(self._admin_usernames) and username in self._admin_usernames
 
     @staticmethod
     def _flag(value: object) -> bool:
@@ -324,6 +330,16 @@ class AstrBotManagementApi:
         register(f"{prefix}/personal/candidates/<id>/reject",
                  self.h_personal_candidate_reject, ["POST"],
                  "Weave reject personal candidate")
+        register(f"{prefix}/personal/export", self.h_personal_export, ["GET"],
+                 "Weave personal export")
+        register(f"{prefix}/admin/members", self.h_admin_members, ["GET"],
+                 "Weave admin member list")
+        register(f"{prefix}/admin/members/<id>/memories", self.h_admin_member_memories,
+                 ["GET"], "Weave admin member memories")
+        register(f"{prefix}/admin/members/<id>/revoke", self.h_admin_member_revoke,
+                 ["POST"], "Weave admin revoke member consent")
+        register(f"{prefix}/admin/members/<id>/clear", self.h_admin_member_clear,
+                 ["POST"], "Weave admin clear member memories")
         return True
 
     # ---- instance read ----
@@ -333,14 +349,16 @@ class AstrBotManagementApi:
             bound = False
             if self._identity_binding is not None:
                 bound = bool(self._identity_binding.status(username).get("bound"))
+            admin = self._is_admin(username)
             return {
                 "webui": 1,
                 "write": bool(self._admin_usernames),
-                "admin": username in self._admin_usernames,
+                "admin": admin,
+                "view_member_memories": bool(admin and self._view_member_memories()),
                 "personal": self._identity_binding is not None,
                 "bound": bound,
                 "csrf_required": True,
-                "nonce_required": ["purge", "restore", "settings"],
+                "nonce_required": list(NONCE_ACTIONS),
             }
         return await self._run_user(operation)
 
@@ -705,6 +723,18 @@ class AstrBotManagementApi:
 
     # ---- personal console ----
 
+    async def h_personal_export(self) -> object:
+        def operation(username: str) -> object:
+            if self._personal_service is None:
+                raise StorageError("personal memory service is unavailable")
+            identity = self._require_binding(username)
+            scope = self._personal_scope(identity)
+            include_all = self._flag(self._query("all"))
+            return self._personal_service.export_personal(
+                scope, include_all=include_all,
+            )
+        return await self._run_user(operation)
+
     async def h_personal_memories(self) -> object:
         def operation(username: str) -> object:
             if self._personal_service is None:
@@ -834,6 +864,49 @@ class AstrBotManagementApi:
             )
             return {"item": self._service.memory_view(memory), "status": "ACTIVE"}
         return await self._run_user(operation)
+
+    # ---- admin member governance ----
+
+    async def h_admin_members(self) -> object:
+        def operation(_username: str) -> object:
+            return self._service.list_personal_members()
+        return await self._run_admin(operation)
+
+    async def h_admin_member_memories(self, id: str) -> object:
+        def operation(_username: str) -> object:
+            if not self._view_member_memories():
+                raise AuthorizationDenied("viewing member memories is disabled")
+            return self._service.personal_member_memories(
+                scope_id=id, limit=self._query("limit", "50"),
+                cursor=self._query("cursor", "0"),
+            )
+        return await self._run_admin(operation)
+
+    async def h_admin_member_revoke(self, id: str) -> object:
+        async def operation(username: str) -> object:
+            self._require_webui()
+            body = await self._body()
+            self._require_csrf(username, body)
+            self._consume_nonce(
+                username, body, action="admin.member.revoke", target=id,
+            )
+            return self._service.revoke_personal_member(
+                scope_id=id, username=username,
+            )
+        return await self._run_admin(operation)
+
+    async def h_admin_member_clear(self, id: str) -> object:
+        async def operation(username: str) -> object:
+            self._require_webui()
+            body = await self._body()
+            self._require_csrf(username, body)
+            self._consume_nonce(
+                username, body, action="admin.member.clear", target=id,
+            )
+            return await self._service.clear_personal_member(
+                scope_id=id, username=username,
+            )
+        return await self._run_admin(operation)
 
     async def h_personal_candidate_reject(self, id: str) -> object:
         async def operation(username: str) -> object:

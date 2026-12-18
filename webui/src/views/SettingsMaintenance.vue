@@ -15,6 +15,7 @@ const current = ref<Record<string, unknown>>({});
 const drafts = reactive<Record<string, unknown>>({});
 const dirty = ref<Set<string>>(new Set());
 const search = ref("");
+const onlyChanged = ref(false);
 const openGroups = ref<string[]>([]);
 
 const status = ref<Record<string, unknown> | null>(null);
@@ -59,12 +60,13 @@ const schemaByKey = computed(
 const dirtyCount = computed(() => dirty.value.size);
 const filteredGroups = computed(() => {
   const query = search.value.trim().toLowerCase();
-  const visible = query
-    ? schema.value.filter((item) =>
-      [item.label, item.key, item.description, item.hint]
-        .some((text) => String(text ?? "").toLowerCase().includes(query)),
-    )
-    : schema.value;
+  const visible = schema.value.filter((item) => {
+    const matchesQuery = !query
+      || [item.label, item.key, item.description, item.hint]
+        .some((text) => String(text ?? "").toLowerCase().includes(query));
+    const matchesChanged = !onlyChanged.value || isDirty(item) || isNonDefault(item);
+    return matchesQuery && matchesChanged;
+  });
   return groups.value
     .map((group) => ({
       ...group,
@@ -73,8 +75,8 @@ const filteredGroups = computed(() => {
     .filter((group) => group.items.length > 0);
 });
 
-watch(search, (value) => {
-  if (value.trim()) {
+watch([search, onlyChanged], ([value, changed]) => {
+  if (String(value).trim() || changed) {
     openGroups.value = groups.value.map((group) => group.id);
   }
 });
@@ -108,6 +110,81 @@ function isDirty(item: SettingsItem): boolean {
 function discardChanges(): void {
   for (const key of Object.keys(drafts)) delete drafts[key];
   dirty.value = new Set();
+}
+
+function sameValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (typeof left !== typeof right) return false;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return JSON.stringify(left) === JSON.stringify(right);
+  }
+  if (left && right && typeof left === "object" && typeof right === "object") {
+    return JSON.stringify(left) === JSON.stringify(right);
+  }
+  return false;
+}
+
+function isNonDefault(item: SettingsItem): boolean {
+  const value = item.key in current.value ? current.value[item.key] : item.default;
+  return !sameValue(value, item.default);
+}
+
+function draftValue(item: SettingsItem, value: unknown): unknown {
+  if (item.type === "list") return Array.isArray(value) ? value.join("\n") : "";
+  if (item.type === "dict") return JSON.stringify(value ?? {}, null, 2);
+  return value ?? "";
+}
+
+function resetItem(item: SettingsItem): void {
+  const currentValue = item.key in current.value ? current.value[item.key] : item.default;
+  if (sameValue(currentValue, item.default)) {
+    delete drafts[item.key];
+    const next = new Set(dirty.value);
+    next.delete(item.key);
+    dirty.value = next;
+    return;
+  }
+  edit(item, draftValue(item, item.default));
+}
+
+const PRESETS: { label: string; hint: string; values: Record<string, unknown> }[] = [
+  {
+    label: "精简",
+    hint: "更少注入、更低提取频率，适合低预算或小模型",
+    values: {
+      personal_max_memories: 2, personal_max_tokens: 256, personal_candidate_limit: 8,
+      group_max_memories: 1, group_max_tokens: 128, group_candidate_limit: 4,
+      extraction_min_messages: 10, summary_interval_rounds: 20,
+    },
+  },
+  {
+    label: "均衡",
+    hint: "恢复推荐的默认预算与提取频率",
+    values: {
+      personal_max_memories: 4, personal_max_tokens: 384, personal_candidate_limit: 12,
+      group_max_memories: 2, group_max_tokens: 192, group_candidate_limit: 8,
+      extraction_min_messages: 5, summary_interval_rounds: 10,
+    },
+  },
+  {
+    label: "详细",
+    hint: "更多注入、更频繁沉淀，适合高预算场景",
+    values: {
+      personal_max_memories: 6, personal_max_tokens: 512, personal_candidate_limit: 16,
+      group_max_memories: 3, group_max_tokens: 256, group_candidate_limit: 12,
+      extraction_min_messages: 3, summary_interval_rounds: 5,
+    },
+  },
+];
+
+function applyPreset(preset: { label: string; hint: string; values: Record<string, unknown> }): void {
+  for (const [key, value] of Object.entries(preset.values)) {
+    const item = schemaByKey.value.get(key);
+    if (!item) continue;
+    edit(item, draftValue(item, value));
+  }
+  openGroups.value = groups.value.map((group) => group.id);
+  notify(`已套用「${preset.label}」预设（${preset.hint}），点击保存后生效`);
 }
 
 function parsed(item: SettingsItem): unknown {
@@ -345,6 +422,28 @@ onMounted(load);
               hide-details
               class="mb-3"
             />
+            <div class="d-flex flex-wrap align-center ga-2 mb-3">
+              <span class="text-caption text-medium-emphasis">快速预设</span>
+              <v-btn
+                v-for="preset in PRESETS"
+                :key="preset.label"
+                size="small"
+                variant="tonal"
+                :disabled="!canWrite"
+                :title="preset.hint"
+                @click="applyPreset(preset)"
+              >{{ preset.label }}</v-btn>
+              <v-spacer />
+              <v-switch
+                v-model="onlyChanged"
+                color="primary"
+                density="compact"
+                hide-details
+                inset
+                label="只看已修改/非默认"
+                class="flex-grow-0"
+              />
+            </div>
             <div v-if="schema.length === 0" class="weave-empty">暂时没有可编辑的设置项。</div>
             <v-expansion-panels v-model="openGroups" multiple variant="accordion">
               <v-expansion-panel
@@ -371,6 +470,14 @@ onMounted(load);
                         <v-chip v-if="item.important" size="x-small" color="warning" variant="tonal">重要</v-chip>
                         <v-chip v-if="item.hot_apply" size="x-small" color="success" variant="tonal">即时生效</v-chip>
                         <v-chip v-if="isDirty(item)" size="x-small" color="primary" variant="tonal">已修改</v-chip>
+                        <v-chip v-else-if="isNonDefault(item)" size="x-small" color="info" variant="tonal">非默认</v-chip>
+                        <v-btn
+                          v-if="isDirty(item) || isNonDefault(item)"
+                          size="x-small"
+                          variant="text"
+                          :disabled="!canWrite"
+                          @click="resetItem(item)"
+                        >恢复默认</v-btn>
                       </div>
                       <div v-if="item.hint" class="setting-hint">{{ item.hint }}</div>
                       <div v-else-if="item.description" class="setting-hint">{{ item.description }}</div>

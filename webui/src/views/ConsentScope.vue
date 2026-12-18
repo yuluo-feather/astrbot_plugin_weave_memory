@@ -17,6 +17,7 @@ const bound = computed(() => Boolean(binding.value?.bound));
 const editOpen = ref(false);
 const editItem = ref<MemoryItem | null>(null);
 const editContent = ref("");
+const unbindOpen = ref(false);
 
 async function loadGroup(): Promise<void> {
   if (!group.value) return;
@@ -62,9 +63,14 @@ async function bind(): Promise<void> {
   }
 }
 
+function askUnbind(): void {
+  unbindOpen.value = true;
+}
+
 async function unbind(): Promise<void> {
   try {
     await api.unbind();
+    unbindOpen.value = false;
     notify("已解除绑定");
     await loadBase();
     await load();
@@ -171,7 +177,7 @@ onMounted(load);
               <v-alert type="success" variant="tonal" density="compact" class="mb-3">
                 已绑定 {{ binding?.platform }} / {{ binding?.tenant_id }} / {{ binding?.subject_id }}
               </v-alert>
-              <v-btn variant="tonal" color="error" @click="unbind">解除绑定</v-btn>
+              <v-btn variant="tonal" color="error" @click="askUnbind">解除绑定</v-btn>
             </template>
             <template v-else>
               <p class="text-caption text-medium-emphasis mb-2">
@@ -227,6 +233,21 @@ onMounted(load);
         </v-card>
       </v-col>
     </v-row>
+
+    <v-dialog v-model="unbindOpen" max-width="440">
+      <v-card>
+        <v-card-title>解除 Dashboard 账号绑定</v-card-title>
+        <v-card-text>
+          解除后当前控制台将无法查看或管理个人记忆与候选；你仍可在私聊发送
+          <code>/织忆 绑定</code> 重新获取绑定码。已保存的个人记忆不受影响。
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" @click="unbindOpen = false">取消</v-btn>
+          <v-btn color="error" @click="unbind">确认解除</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <v-dialog v-model="editOpen" max-width="560">
       <v-card>

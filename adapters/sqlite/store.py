@@ -1005,6 +1005,78 @@ class SQLiteMemoryStore:
             "created_at": row["created_at"],
         } for row in rows)
 
+    def get_personal_scope(self, scope_id: str) -> Scope:
+        scope = self.get_scope(scope_id)
+        if scope.identity.scope_type is not ScopeType.PERSONAL:
+            raise NotFound("personal scope not found")
+        return scope
+
+    def list_personal_scopes(self) -> tuple[dict[str, object], ...]:
+        try:
+            rows = self.db.connection.execute(
+                """SELECT s.id, s.platform, s.tenant_id, s.subject_id,
+                s.is_enabled, s.created_at, s.disabled_at,
+                (SELECT count(*) FROM memories m
+                 WHERE m.scope_id=s.id AND m.status='ACTIVE') AS active_count,
+                (SELECT count(*) FROM memories m
+                 WHERE m.scope_id=s.id AND m.status='CANDIDATE') AS candidate_count,
+                (SELECT count(*) FROM memories m
+                 WHERE m.scope_id=s.id AND m.status='ARCHIVED') AS archived_count,
+                (SELECT max(CASE WHEN m.last_accessed_at IS NOT NULL
+                                      AND m.last_accessed_at > m.updated_at
+                                 THEN m.last_accessed_at ELSE m.updated_at END)
+                 FROM memories m WHERE m.scope_id=s.id) AS last_activity_at,
+                (SELECT c.state FROM memory_consents c
+                 WHERE c.scope_id=s.id AND c.consent_type='personal_memory'
+                 ORDER BY c.rowid DESC LIMIT 1) AS consent_state,
+                (SELECT c.source FROM memory_consents c
+                 WHERE c.scope_id=s.id AND c.consent_type='personal_memory'
+                 ORDER BY c.rowid DESC LIMIT 1) AS consent_source
+                FROM memory_scopes s WHERE s.scope_type='PERSONAL'
+                ORDER BY s.created_at DESC, s.id""",
+            ).fetchall()
+        except sqlite3.Error as exc:
+            raise StorageError("could not list personal scopes") from exc
+        return tuple({
+            "scope_id": row["id"],
+            "platform": row["platform"],
+            "tenant_id": row["tenant_id"],
+            "subject_id": row["subject_id"],
+            "enabled": bool(row["is_enabled"]),
+            "consent_state": row["consent_state"] or "NONE",
+            "consent_source": row["consent_source"] or "",
+            "active_count": int(row["active_count"]),
+            "candidate_count": int(row["candidate_count"]),
+            "archived_count": int(row["archived_count"]),
+            "last_activity_at": row["last_activity_at"],
+            "created_at": row["created_at"],
+            "disabled_at": row["disabled_at"],
+        } for row in rows)
+
+    def list_personal_scope_memories(
+        self, scope_id: str, *, limit: int, offset: int,
+    ) -> tuple[tuple[MemoryEntity, ...], int]:
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValidationError("limit must be between 1 and 100")
+        if type(offset) is not int or offset < 0:
+            raise ValidationError("offset must be non-negative")
+        try:
+            with self.db.transaction(immediate=False) as conn:
+                total_row = conn.execute(
+                    """SELECT count(*) AS total FROM memories
+                    WHERE scope_id=? AND status NOT IN ('DELETED','REJECTED')""",
+                    (scope_id,),
+                ).fetchone()
+                rows = conn.execute(
+                    """SELECT * FROM memories
+                    WHERE scope_id=? AND status NOT IN ('DELETED','REJECTED')
+                    ORDER BY updated_at DESC, id LIMIT ? OFFSET ?""",
+                    (scope_id, limit, offset),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise StorageError("could not list personal scope memories") from exc
+        return tuple(self._row_to_memory(row) for row in rows), int(total_row["total"])
+
     def maintenance_status(self) -> dict[str, object]:
         try:
             version = int(self.db.connection.execute(

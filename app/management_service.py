@@ -20,16 +20,25 @@ from ..core.errors import (
 from ..core.model import (
     AdminDecision,
     AdminSource,
+    ConsentState,
     Identity,
     MemoryEntity,
     MemoryStatus,
     MemoryType,
+    OperatorType,
     Scope,
     ScopeType,
     SubjectType,
 )
-from ..core.ports import BackupPort, ManagementRepository, MemoryStore, SearchIndex
-from .consent_service import ConsentService, GroupConsentType
+from ..core.ports import (
+    BackupPort,
+    Clock,
+    IdGenerator,
+    ManagementRepository,
+    MemoryStore,
+    SearchIndex,
+)
+from .consent_service import ConsentService, GroupConsentType, PersonalConsentType
 from .group_memory_service import GroupMemoryService
 from .group_recall_service import (
     GROUP_CONTEXT_PREFIX,
@@ -81,7 +90,10 @@ class ManagementService:
                  group_max_memories: int = 2,
                  backup: BackupPort | None = None,
                  vector_rebuild: Any | None = None,
-                 vector_enabled: bool = False) -> None:
+                 vector_enabled: bool = False,
+                 lifecycle: Any | None = None,
+                 ids: IdGenerator | None = None,
+                 clock: Clock | None = None) -> None:
         self._repository = repository
         self._store = store
         self._index = index
@@ -96,6 +108,9 @@ class ManagementService:
         self._backup = backup
         self._vector_rebuild = vector_rebuild
         self._vector_enabled = vector_enabled
+        self._lifecycle = lifecycle
+        self._ids = ids
+        self._clock = clock
 
     def _index_status(self) -> dict[str, object]:
         try:
@@ -262,6 +277,58 @@ class ManagementService:
 
     def list_groups(self) -> dict[str, object]:
         return {"items": list(self._repository.list_group_scopes())}
+
+    def _personal_scope_by_id(self, scope_id: object) -> Scope:
+        text = _required_text(scope_id, "member_id")
+        if len(text) > 128:
+            raise ValidationError("member_id must be at most 128 characters")
+        return self._repository.get_personal_scope(text)
+
+    def list_personal_members(self) -> dict[str, object]:
+        return {"items": list(self._repository.list_personal_scopes())}
+
+    def personal_member_memories(
+        self, *, scope_id: object, limit: object = None, cursor: object = None,
+    ) -> dict[str, object]:
+        scope = self._personal_scope_by_id(scope_id)
+        page_size, offset = self._page(limit, cursor)
+        rows, total = self._repository.list_personal_scope_memories(
+            scope.id, limit=page_size, offset=offset,
+        )
+        next_offset = offset + len(rows)
+        return {
+            "items": [self._memory_view(memory) for memory in rows],
+            "total": total,
+            "next_cursor": str(next_offset) if next_offset < total else None,
+        }
+
+    def revoke_personal_member(self, *, scope_id: object, username: str) -> dict[str, object]:
+        scope = self._personal_scope_by_id(scope_id)
+        current = self._consent.current(scope, PersonalConsentType.PERSONAL_MEMORY)
+        if current is not None and current.state is ConsentState.REVOKED:
+            return {"scope_id": scope.id, "revoked": False, "consent_state": "REVOKED"}
+        self._consent.revoke(
+            scope, PersonalConsentType.PERSONAL_MEMORY,
+            operator_id=username, source="admin_revoke", ledger_source="admin",
+        )
+        return {"scope_id": scope.id, "revoked": True, "consent_state": "REVOKED"}
+
+    async def clear_personal_member(self, *, scope_id: object, username: str) -> dict[str, object]:
+        scope = self._personal_scope_by_id(scope_id)
+        if self._lifecycle is None or self._ids is None or self._clock is None:
+            raise StorageError("member governance is unavailable")
+        receipt = await self._lifecycle.clear_scope(
+            scope.id, operation_id=self._ids.new_id("operation"),
+            operator_type=OperatorType.ADMIN, operator_id=username,
+            at=self._clock.now(),
+        )
+        return {
+            "scope_id": scope.id,
+            "cleared": True,
+            "deleted_count": receipt.affected_count,
+            "index_state": receipt.index_state.value,
+            "purged": receipt.purged,
+        }
 
     def retrieval_debug(self, *, platform: object, tenant_id: object,
                         group_id: object, query: object,

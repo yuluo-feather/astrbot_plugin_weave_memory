@@ -61,6 +61,8 @@ def test_model_selector_schema_and_removed_provider_gates():
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     assert schema["embedding_provider_id"]["_special"] == "select_provider_embedding"
     assert schema["rerank_provider_id"]["_special"] == "select_provider_rerank"
+    assert schema["api_admin_view_member_memories"]["default"] is False
+    assert schema["api_admin_view_member_memories"]["type"] == "bool"
     for removed in (
         "external_provider_opt_in",
         "external_provider_allowlist",

@@ -145,6 +145,7 @@ def management_stack(tmp_path):
             "api_admin_whitelist_enabled": False,
         },
         group_max_tokens=192, group_max_memories=2,
+        lifecycle=lifecycle, ids=ids, clock=clock,
     )
     yield {
         "db": db, "store": store, "index": index, "consent": consent,
@@ -152,6 +153,8 @@ def management_stack(tmp_path):
         "personal_scope": personal_scope, "group_scope": group_scope,
         "diagnostics": diagnostics, "group_recall": group_recall,
         "group_lifecycle": group_lifecycle,
+        "ids": ids,
+        "clock": clock,
     }
     db.close()
 
@@ -315,3 +318,41 @@ def test_management_import_export_reject_disabled_group(management_stack):
             platform="astrbot", tenant_id="instance-1", group_id="g1",
             username="admin-1", payload={},
         ))
+
+
+def test_personal_member_governance_lists_revokes_and_clears(management_stack):
+    service = management_stack["service"]
+    scope = management_stack["personal_scope"]
+    listed = service.list_personal_members()["items"]
+    member = next(item for item in listed if item["scope_id"] == scope.id)
+    assert member["subject_id"] == "u1"
+    assert member["enabled"] is True
+    assert member["consent_state"] == "GRANTED"
+    assert member["active_count"] == 1
+
+    detail = service.personal_member_memories(scope_id=scope.id)
+    assert detail["total"] == 1
+    assert detail["items"][0]["content"] == "个人秘密内容"
+
+    revoked = service.revoke_personal_member(scope_id=scope.id, username="dashboard-admin")
+    assert revoked == {"scope_id": scope.id, "revoked": True, "consent_state": "REVOKED"}
+    again = service.revoke_personal_member(scope_id=scope.id, username="dashboard-admin")
+    assert again["revoked"] is False
+    listed = service.list_personal_members()["items"]
+    member = next(item for item in listed if item["scope_id"] == scope.id)
+    assert member["consent_state"] == "REVOKED"
+    assert member["consent_source"] == "admin_revoke"
+
+    cleared = asyncio.run(service.clear_personal_member(
+        scope_id=scope.id, username="dashboard-admin",
+    ))
+    assert cleared["deleted_count"] == 1
+    listed = service.list_personal_members()["items"]
+    member = next(item for item in listed if item["scope_id"] == scope.id)
+    assert member["active_count"] == 0
+    assert service.personal_member_memories(scope_id=scope.id)["total"] == 0
+
+    with pytest.raises(NotFound):
+        service.personal_member_memories(
+            scope_id=management_stack["group_scope"].id,
+        )

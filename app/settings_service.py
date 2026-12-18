@@ -19,6 +19,7 @@ from .settings_catalog import SETTING_GROUPS, SETTING_LABELS, SETTINGS_GROUPS
 IMPORTANT_KEYS: frozenset[str] = frozenset({
     "command_admin_ids",
     "api_admin_usernames",
+    "api_admin_view_member_memories",
     "group_admin_ids",
     "ledger_first_enabled",
     "rejected_keep_body",
@@ -48,6 +49,7 @@ SECRET_KEYS: frozenset[str] = frozenset({
 # Values read live by the running plugin, so a save takes effect immediately.
 HOT_APPLY_KEYS: frozenset[str] = frozenset({
     "webui_enabled",
+    "api_admin_view_member_memories",
     "group_personal_enabled",
     "group_personal_member_opt_in_required",
 })

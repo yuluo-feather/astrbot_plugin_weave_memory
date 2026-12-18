@@ -419,7 +419,13 @@
       "type": "string"
     },
     "default": [],
-    "hint": "为空表示任意 Dashboard 登录用户可读实例级只读端点；非空时只允许名单内用户名。export/import、maintenance/backups 与 maintenance/backup|restore|reindex 要求非空名单且用户名命中（fail-closed）。由于 Dashboard 用户名不等于平台群成员，建议配置非空名单。"
+    "hint": "填写 AstrBot Dashboard 登录用户名，不是 QQ 号或平台用户 ID。为空表示任意 Dashboard 登录用户可读实例级只读端点；非空时只允许名单内用户名。export/import、maintenance/backups 与 maintenance/backup|restore|reindex 要求非空名单且用户名命中（fail-closed）。由于 Dashboard 用户名不等于平台群成员，建议配置非空名单。"
+  },
+  "api_admin_view_member_memories": {
+    "description": "允许管理员在控制台只读查看成员个人记忆正文",
+    "type": "bool",
+    "default": false,
+    "hint": "默认关闭：管理员在「成员记忆」页只能看到成员个人作用域的计数与状态，并可撤销成员授权或清空记忆；显式开启后才能只读查看成员主动记忆正文。该开关不会允许管理员编辑成员记忆。修改后即时生效。"
   },
   "ledger_first_enabled": {
     "description": "启用 ledger-first 删除/清空/consent 协议与备份恢复",
